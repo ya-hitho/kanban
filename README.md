@@ -33,6 +33,33 @@ The file is written atomically (to a temp file, then renamed) every time somethi
 It is easy to back up, sync or put under version control, and you can edit it by hand.
 If the file can't be parsed, a copy is saved as `board.json.bak` and a fresh board is started, so nothing is overwritten.
 
+## MCP server
+
+`kanban-mcp` is a stdio MCP server for AI assistants such as OpenCode. It reads and writes the same
+board file as the app, so it works when the app is closed. When the app is open, it reloads the board
+when the file changes.
+
+It exposes tools to read and search the board, create, edit, move, archive, restore and delete cards,
+manage columns, and clear the archive. Permanent deletes are separate tools.
+
+Example OpenCode configuration (`opencode.jsonc`):
+
+```jsonc
+"mcp": {
+  "servers": {
+    "kanban": {
+      "type": "local",
+      "disabled": true,
+      "command": ["/home/you/.local/bin/kanban-mcp"],
+      "environment": {}
+    }
+  }
+}
+```
+
+`make install PREFIX=$HOME/.local` installs both `kanban` and `kanban-mcp`.
+`cargo run --release --bin kanban-mcp` runs the server from a checkout.
+
 ## Installing
 
 Each distro has its own package format, so you build the package on your own machine.
@@ -97,7 +124,10 @@ The `.deb` and `.rpm` packages list their dependencies automatically.
 
 ```
 src/main.rs            UI: the board, columns, cards, the editor window and the archive panel
-src/model.rs           data model plus loading/saving the JSON file
+src/bin/kanban-mcp.rs  stdio entry point for the MCP server
+src/model.rs           data model and board operations
+src/store.rs           locked, atomic board file storage and change stamps
+src/mcp.rs             MCP protocol and tools
 assets/                .desktop launcher and SVG icon
 packaging/arch/        PKGBUILD for Arch-based distros
 Cargo.toml             includes the cargo-deb and cargo-generate-rpm packaging metadata

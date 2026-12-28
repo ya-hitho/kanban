@@ -1,12 +1,12 @@
-mod model;
-
 use eframe::{emath, egui::{
     self, Align, Color32, ComboBox, CornerRadius, Frame, Id, Layout, Margin, RichText, ScrollArea,
     Stroke, TextEdit, Vec2,
 }};
 use jiff::{Zoned, civil::Date};
-use model::{Board, Card, SortMode};
+use kanban::model::{Board, Card, SortMode, normalize_tags};
+use kanban::store::{Stamp, Store};
 use std::collections::HashMap;
+use std::time::Duration;
 
 const COLUMN_WIDTH: f32 = 290.0;
 
@@ -50,6 +50,9 @@ struct Editor {
 
 struct KanbanApp {
     board: Board,
+    store: Store,
+    /// Board file state as of our last load or save, to detect external edits.
+    stamp: Option<Stamp>,
     /// card id -> time (egui seconds) it was checked off.
     pending: HashMap<u64, f64>,
     editor: Option<Editor>,
@@ -64,15 +67,33 @@ struct KanbanApp {
     confirm_days: Option<u32>,
 }
 
+fn spawn_file_watcher(ctx: egui::Context, store: Store) {
+    std::thread::spawn(move || {
+        let mut seen = store.stamp();
+        loop {
+            std::thread::sleep(Duration::from_millis(400));
+            let now = store.stamp();
+            if now != seen {
+                seen = now;
+                ctx.request_repaint();
+            }
+        }
+    });
+}
+
 impl KanbanApp {
     fn new(cc: &eframe::CreationContext) -> Self {
-        let mut board = Board::load();
+        let store = Store::default();
+        let mut board = store.load();
         board.prune_archive();
         cc.egui_ctx.set_theme(board.theme);
         cc.egui_ctx.all_styles_mut(|s| s.spacing.item_spacing = Vec2::new(8.0, 6.0));
+        spawn_file_watcher(cc.egui_ctx.clone(), store.clone());
         Self {
             days_draft: board.archive_days,
             board,
+            stamp: store.stamp(),
+            store,
             pending: HashMap::new(),
             editor: None,
             renaming: None,
@@ -85,11 +106,29 @@ impl KanbanApp {
     }
 
     fn matches_filter(&self, card: &Card) -> bool {
-        let f = self.filter.trim().to_lowercase();
-        f.is_empty()
-            || card.title.to_lowercase().contains(&f)
-            || card.description.to_lowercase().contains(&f)
-            || card.tags.iter().any(|t| t.to_lowercase().contains(&f))
+        card.matches_text(&self.filter)
+    }
+
+    /// Reload the board when `kanban-mcp` (or a hand edit) changed the file on disk.
+    fn sync_from_disk(&mut self, ctx: &egui::Context) {
+        let stamp = self.store.stamp();
+        if stamp == self.stamp {
+            return;
+        }
+        self.stamp = stamp;
+        let mut board = self.store.load();
+        board.prune_archive();
+        ctx.set_theme(board.theme);
+        self.days_draft = board.archive_days;
+        self.confirm_days = None;
+        self.board = board;
+        self.dirty = false;
+        self.pending.retain(|id, _| self.board.find(*id).is_some());
+        if let Some((ci, _)) = &self.renaming
+            && *ci >= self.board.columns.len()
+        {
+            self.renaming = None;
+        }
     }
 
     fn apply(&mut self, action: Action) {
@@ -203,7 +242,7 @@ impl KanbanApp {
                     });
                     ui.weak("0 days = keep forever");
                     ui.separator();
-                    ui.weak(format!("Data file:\n{}", Board::path().display()));
+                    ui.weak(format!("Data file:\n{}", self.store.path().display()));
                     ui.separator();
                     ui.label(RichText::new("About").strong());
                     ui.label(format!("Kanban v{}", env!("CARGO_PKG_VERSION")));
@@ -488,8 +527,7 @@ impl KanbanApp {
                 let mut ed = self.editor.take().unwrap();
                 ed.card.title = ed.card.title.trim().to_string();
                 ed.card.due = ed.has_due.then_some(ed.due);
-                ed.card.tags = ed.tags.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
-                ed.card.tags.dedup();
+                ed.card.tags = normalize_tags(ed.tags.split(',').map(|t| t.to_string()));
                 if let Some((ci, i)) = self.board.find(ed.card.id) {
                     self.board.columns[ci].cards[i] = ed.card;
                 } else if let Some(col) = self.board.columns.get_mut(ed.col) {
@@ -659,6 +697,7 @@ fn tag_chip(ui: &mut egui::Ui, tag: &str) {
 impl eframe::App for KanbanApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.sync_from_disk(&ctx);
         let now = ctx.input(|i| i.time);
 
         // Move checked-off cards to the archive once their delay has passed.
@@ -695,7 +734,10 @@ impl eframe::App for KanbanApp {
         }
 
         if self.dirty {
-            self.board.save();
+            match self.store.save(&self.board) {
+                Ok(stamp) => self.stamp = Some(stamp),
+                Err(e) => eprintln!("kanban: failed to save {}: {e}", self.store.path().display()),
+            }
             self.dirty = false;
         }
     }
@@ -705,7 +747,9 @@ impl eframe::App for KanbanApp {
         for id in self.pending.keys().copied().collect::<Vec<_>>() {
             self.board.archive_card(id);
         }
-        self.board.save();
+        if let Err(e) = self.store.save(&self.board) {
+            eprintln!("kanban: failed to save {}: {e}", self.store.path().display());
+        }
     }
 }
 
@@ -785,6 +829,7 @@ fn main() -> eframe::Result {
 mod tests {
     use super::*;
     use egui::{Event, PointerButton, Pos2, RawInput, pos2, vec2};
+    use kanban::model::Archived;
 
     /// Headless harness: renders one card and feeds it pointer events.
     struct Harness {
@@ -863,6 +908,8 @@ mod tests {
     fn app() -> KanbanApp {
         KanbanApp {
             board: Board::default(),
+            store: Store::default(),
+            stamp: None,
             pending: HashMap::new(),
             editor: None,
             renaming: None,
@@ -892,7 +939,7 @@ mod tests {
     fn archive_retention() {
         let mut b = Board::default();
         for days_ago in [1, 10] {
-            b.archive.push(model::Archived {
+            b.archive.push(Archived {
                 card: Card::default(),
                 column: "x".into(),
                 archived_at: jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * days_ago),
@@ -932,6 +979,32 @@ mod tests {
         assert!(a.renaming.is_none(), "rename box should close");
         assert_eq!(a.board.columns[0].title, "To do!");
         assert!(ctx.memory(|m| m.focused()).is_none(), "focus should be released");
+    }
+
+    #[test]
+    fn external_change_reloads_board() {
+        let dir = std::env::temp_dir().join(format!("kanban-gui-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store::new(dir.join("board.json"));
+        store.save(&Board::default()).unwrap();
+
+        let mut a = app();
+        a.store = store.clone();
+        a.stamp = store.stamp();
+        let card = store.update(|b| b.add_card(1, "From MCP", "", None, None, vec![])).unwrap();
+        a.pending.insert(card.id, 0.0);
+        a.pending.insert(9999, 0.0);
+        a.dirty = true;
+
+        let ctx = egui::Context::default();
+        a.sync_from_disk(&ctx);
+        assert_eq!(a.board.columns[0].cards[0].title, "From MCP");
+        assert!(!a.dirty, "disk is now the source of truth");
+        assert!(a.pending.contains_key(&card.id), "existing card keeps its check-off timer");
+        assert!(!a.pending.contains_key(&9999), "stale timer for a missing card is dropped");
+
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
