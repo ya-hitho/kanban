@@ -4,16 +4,17 @@
 
 mod app;
 mod desktop;
-pub mod mcp;
 pub mod model;
+pub mod settings;
 pub mod store;
 mod theme;
 mod ui;
 #[cfg(test)]
 mod ui_tests;
+pub mod workspace;
 
 use app::App;
-use rune::{AppSpec, Titlebar, Tx};
+use rune::{AppSpec, CloseResponse, QuitResponse, Titlebar, Tx};
 
 pub fn spec() -> AppSpec<App> {
     AppSpec {
@@ -34,6 +35,22 @@ pub fn build_with(init: impl FnOnce() -> App + 'static) -> rune::App<App> {
         .wheel_curve(rune::WheelCurve::Spring(rune::Spring::new(0.12, 0.0)))
         .trackpad_momentum(false)
         .on_popup_menu(|s: &mut App, request, _| s.menu = Some(request))
+        .on_close_request(|s, _tx| {
+            if s.dirty {
+                s.request_close_prompt(false);
+                CloseResponse::Defer
+            } else {
+                CloseResponse::Close
+            }
+        })
+        .on_quit_request(|s, _tx| {
+            if s.dirty {
+                s.request_close_prompt(true);
+                QuitResponse::Defer
+            } else {
+                QuitResponse::Quit
+            }
+        })
         .on_close(leave)
         .on_quit(leave)
 }
@@ -43,8 +60,7 @@ pub fn build(init: fn() -> App) -> rune::App<App> {
 }
 
 /// Keeps everything typed so far before the window goes.
-fn leave(s: &mut App, tx: &mut Tx) {
-    let _ = tx;
+fn leave(s: &mut App, _tx: &mut Tx) {
     s.on_exit();
 }
 

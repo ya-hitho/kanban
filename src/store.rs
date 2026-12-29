@@ -13,18 +13,18 @@ pub struct Stamp {
     ino: u64,
 }
 
+/// A loaded board and an optional user-facing load warning (for a corrupt file).
+pub struct LoadedBoard {
+    pub board: Board,
+    pub warning: Option<String>,
+}
+
 /// The board file plus its sidecar lock. Every writer takes the lock, loads the latest
-/// file, mutates it, and writes atomically, so the GUI and `kanban-mcp` can share the
-/// JSON file safely even when only one of them is running.
+/// file, mutates it, and writes atomically, so a future agent or second instance can
+/// share the JSON file safely.
 #[derive(Clone, Debug)]
 pub struct Store {
     path: PathBuf,
-}
-
-impl Default for Store {
-    fn default() -> Self {
-        Self::new(Board::path())
-    }
 }
 
 impl Store {
@@ -64,20 +64,44 @@ impl Store {
     }
 
     /// Forgiving load used by the GUI: a broken file is copied to `board.json.bak`
-    /// and a fresh default board is returned.
-    pub fn load(&self) -> Board {
+    /// and a fresh default board is returned with a warning.
+    pub fn load_report(&self) -> LoadedBoard {
         let path = &self.path;
         match fs::read_to_string(path) {
-            Ok(s) => match serde_json::from_str(&s) {
-                Ok(board) => board,
+            Ok(s) => match serde_json::from_str::<Board>(&s) {
+                Ok(board) => LoadedBoard {
+                    board,
+                    warning: None,
+                },
                 Err(e) => {
-                    eprintln!("kanban: could not parse {}: {e}", path.display());
-                    let _ = fs::copy(path, path.with_extension("json.bak"));
-                    Board::default()
+                    let bak = path.with_extension("json.bak");
+                    let backup_note = match fs::copy(path, &bak) {
+                        Ok(_) => format!("Backup saved as {}.", bak.display()),
+                        Err(copy_err) => format!("Could not save backup: {copy_err}."),
+                    };
+                    LoadedBoard {
+                        board: Board::default(),
+                        warning: Some(format!(
+                            "Could not parse {}: {e} {backup_note}",
+                            path.display()
+                        )),
+                    }
                 }
             },
-            Err(_) => Board::default(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => LoadedBoard {
+                board: Board::default(),
+                warning: None,
+            },
+            Err(e) => LoadedBoard {
+                board: Board::default(),
+                warning: Some(format!("Could not read {}: {e}", path.display())),
+            },
         }
+    }
+
+    /// Forgiving load without the warning, for callers that only need the board.
+    pub fn load(&self) -> Board {
+        self.load_report().board
     }
 
     /// Strict load for tools: a parse or I/O error is returned instead of being
@@ -199,6 +223,21 @@ mod tests {
         assert!(store.load_strict().is_err());
         assert!(store.update(|b| b.create_column("X").map(|_| ())).is_err());
         assert_eq!(fs::read_to_string(store.path()).unwrap(), "{ not json");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn broken_file_backs_up_and_warns_in_gui_load() {
+        let (store, dir) = temp_store("broken-gui");
+        fs::write(store.path(), "{ not json").unwrap();
+        let loaded = store.load_report();
+        let warning = loaded.warning.expect("corrupt file reports a warning");
+        assert!(warning.contains("Could not parse"));
+        assert!(loaded.board.columns.len() == 3);
+        assert_eq!(
+            fs::read_to_string(store.path().with_extension("json.bak")).unwrap(),
+            "{ not json"
+        );
         let _ = fs::remove_dir_all(dir);
     }
 }

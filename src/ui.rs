@@ -34,7 +34,7 @@ pub const PALETTE: [(&str, [u8; 3]); 8] = [
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     cx.keyboard_focus_only();
     let system_dark = cx.system_dark();
-    let dark = app.board.theme.is_dark(system_dark);
+    let dark = app.settings.theme.is_dark(system_dark);
     let t = theme(dark);
     let mut kit = Kit::neutral(dark);
     kit.c.bg_accent = t.accent;
@@ -48,18 +48,28 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let hair = if cx.env().scale >= 1.5 { 0.5 } else { 1.0 };
 
     let mut layer = Vec::new();
-    let root = col()
+    let main = if let Some(name) = &app.active_project {
+        main_area(app, name, &t, &kit, hair)
+    } else {
+        empty_workspace(app, &t)
+    };
+    let mut root = row()
         .key("app")
         .w_full()
         .h_full()
         .fill(t.board_bg())
-        .child(top_bar(app, &t, hair))
-        .child(content(app, &t, &kit));
+        .child(sidebar_impl(app, &t, &kit))
+        .child(main)
+        .on_window_focus(|s: &mut App, focused, tx: &mut Tx| {
+            if focused && s.rescan_workspace() {
+                tx.instant();
+            }
+        });
 
-    let mut root = root;
     editor_dialog(app, &t, &kit, &mut layer);
     settings_dialog(app, &t, &kit, &mut layer);
     confirm_dialog(app, &t, &kit, &mut layer);
+    close_confirm_dialog(app, &t, &kit, &mut layer);
     if let Some(req) = &app.menu {
         let mut menu_layer = Vec::new();
         Menu::from_popup_menu(
@@ -157,13 +167,228 @@ fn icon_text_button(
         )
 }
 
+// ---------- Sidebar ----------
+
+fn sidebar_impl(app: &App, t: &Theme, kit: &Kit) -> El {
+    let mut list = col()
+        .key("project-list")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .padding(12.0)
+        .gap(4.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
+    if app.projects.is_empty() {
+        list = list.child(
+            text("No projects")
+                .font(font(13.0, 400.0))
+                .color(t.faint)
+                .px(10.0)
+                .py(8.0),
+        );
+    } else {
+        let rows: Vec<El> = app
+            .projects
+            .iter()
+            .map(|project| {
+                let active = app.active_project.as_deref() == Some(project.name.as_str());
+                let name = project.name.clone();
+                let name_for_press = name.clone();
+                let mut row_el = row()
+                    .key(format!("project-{}", project.name))
+                    .role("button")
+                    .label(format!("Open project {name}"))
+                    .help(name.clone())
+                    .focusable(true)
+                    .w_full()
+                    .h(40.0)
+                    .px(12.0)
+                    .radius(9.0)
+                    .items_center()
+                    .gap(8.0)
+                    .hover(t.hover)
+                    .press(t.press)
+                    .on_press(move |s: &mut App, tx: &mut Tx| {
+                        if s.active_project.as_deref() != Some(name_for_press.as_str()) {
+                            s.select_project(&name_for_press, tx);
+                        }
+                    })
+                    .child(
+                        text(name)
+                            .font(font(14.0, if active { 600.0 } else { 500.0 }))
+                            .color(if active { t.text } else { t.muted })
+                            .truncate()
+                            .min_w(0.0)
+                            .grow(1.0),
+                    );
+                if active {
+                    row_el = row_el
+                        .fill(t.on_fill())
+                        .child(el().size(7.0, 7.0).radius(4.0).fill(t.accent));
+                }
+                row_el
+            })
+            .collect();
+        list = list.children(rows);
+    }
+    let list = list.scroll_bar(kit);
+
+    let header = row()
+        .w_full()
+        .h(BAR_H)
+        .px(20.0)
+        .items_center()
+        .child(
+            text("Kanban")
+                .key("brand")
+                .font(font(17.0, 600.0))
+                .color(t.text),
+        )
+        .key("sidebar-header")
+        .pipe(|bar| {
+            col()
+                .w_full()
+                .child(bar)
+                .child(el().w_full().h(1.0).fill(t.edge))
+        });
+
+    let footer = col()
+        .key("sidebar-footer")
+        .w_full()
+        .padding(12.0)
+        .gap(4.0)
+        .child(el().w_full().h(1.0).fill(t.edge))
+        .child(
+            sidebar_action(t, "refresh-projects", "Refresh", &icons::REFRESH)
+                .on_press(|s: &mut App, tx: &mut Tx| s.refresh_workspace(tx)),
+        )
+        .child(
+            sidebar_action(t, "open-settings", "Settings", &icons::SETTINGS)
+                .on_press(|s: &mut App, tx: &mut Tx| s.open_settings(tx)),
+        );
+
+    col()
+        .key("sidebar")
+        .w(248.0)
+        .shrink_by(0.0)
+        .h_full()
+        .fill(t.sidebar)
+        .child(header)
+        .child(list)
+        .child(footer)
+}
+
+fn sidebar_action(t: &Theme, key: &str, label_text: &str, glyph: &'static Icon) -> El {
+    row()
+        .key(key.to_string())
+        .role("button")
+        .label(label_text.to_string())
+        .help(label_text.to_string())
+        .focusable(true)
+        .w_full()
+        .h(36.0)
+        .px(10.0)
+        .gap(10.0)
+        .items_center()
+        .radius(9.0)
+        .hover(t.hover)
+        .press(t.press)
+        .child(icon(glyph, 17.0).color(t.muted))
+        .child(
+            text(label_text.to_string())
+                .font(font(13.0, 500.0))
+                .color(t.muted),
+        )
+}
+
+fn empty_workspace(app: &App, t: &Theme) -> El {
+    col()
+        .key("empty-workspace")
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .center()
+        .gap(12.0)
+        .padding(32.0)
+        .child(
+            text("No projects in this workspace")
+                .font(font(17.0, 600.0))
+                .color(t.text),
+        )
+        .child(
+            text(app.settings.workspace_root.display().to_string())
+                .key("workspace-empty-path")
+                .font(font(13.0, 400.0))
+                .color(t.muted)
+                .wrap(),
+        )
+        .child(
+            text("Create a project folder here or choose another workspace folder in Settings.")
+                .font(font(13.0, 400.0))
+                .color(t.muted)
+                .wrap(),
+        )
+        .child(
+            primary_button(t, "empty-settings", "Open Settings", None)
+                .mt(6.0)
+                .on_press(|s: &mut App, tx: &mut Tx| s.open_settings(tx)),
+        )
+}
+
 // ---------- Top bar ----------
 
-fn top_bar(app: &App, t: &Theme, hair: f32) -> El {
+fn main_area(app: &App, project_name: &str, t: &Theme, kit: &Kit, hair: f32) -> El {
+    let mut main = col()
+        .key("main")
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .child(top_bar(app, project_name, t, hair));
+    if let Some(warning) = &app.board_warning {
+        main = main.child(notice_bar(
+            t,
+            "board-warning",
+            warning,
+            Color::srgb(0xF2_8C_28),
+        ));
+    }
+    if let Some(error) = &app.save_error {
+        main = main.child(notice_bar(t, "save-error", error, t.danger));
+    }
+    main.child(content(app, t, kit))
+}
+
+fn notice_bar(t: &Theme, key: &str, message: &str, ink: Color) -> El {
+    row()
+        .key(key.to_string())
+        .role("alert")
+        .label(message.to_string())
+        .w_full()
+        .px(20.0)
+        .py(10.0)
+        .gap(10.0)
+        .items_start()
+        .fill(ink.alpha(if t.dark { 0.16 } else { 0.10 }))
+        .child(icon(&icons::ALERT, 16.0).color(ink))
+        .child(
+            text(message.to_string())
+                .font(font(13.0, 500.0))
+                .color(t.text)
+                .wrap_anywhere()
+                .grow(1.0)
+                .min_w(0.0),
+        )
+}
+
+fn top_bar(app: &App, project_name: &str, t: &Theme, hair: f32) -> El {
     let mut search = row()
         .key("filter-wrap")
         .h(38.0)
-        .w(320.0)
+        .grow(1.0)
+        .min_w(140.0)
+        .max_w(320.0)
         .px(12.0)
         .gap(8.0)
         .items_center()
@@ -241,9 +466,6 @@ fn top_bar(app: &App, t: &Theme, hair: f32) -> El {
                 ),
         );
 
-    let settings_btn = icon_text_button(t, "open-settings", "Settings", &icons::SETTINGS, t.muted)
-        .on_press(|s: &mut App, tx: &mut Tx| s.open_settings(tx));
-
     row()
         .key("topbar")
         .role("toolbar")
@@ -256,10 +478,14 @@ fn top_bar(app: &App, t: &Theme, hair: f32) -> El {
         .pr(16.0)
         .window_drag()
         .child(
-            text("Kanban")
-                .key("brand")
+            text(project_name.to_string())
+                .key("project-title")
                 .font(font(17.0, 600.0))
                 .color(t.text)
+                .help(project_name.to_string())
+                .truncate()
+                .max_w(220.0)
+                .shrink_by(0.0)
                 .pr(8.0),
         )
         .child(
@@ -267,12 +493,12 @@ fn top_bar(app: &App, t: &Theme, hair: f32) -> El {
                 .h(36.0)
                 .px(14.0)
                 .label("Add column")
+                .shrink_by(0.0)
                 .on_press(|s: &mut App, tx: &mut Tx| s.add_column(tx)),
         )
         .child(search)
         .child(el().grow(1.0))
-        .child(archive_btn)
-        .child(settings_btn)
+        .child(archive_btn.shrink_by(0.0))
         .key("topbar-row")
         .pipe(|bar| {
             col()
@@ -1223,7 +1449,7 @@ fn settings_dialog(app: &App, t: &Theme, kit: &Kit, layer: &mut Vec<El>) {
     }
     let mut theme_row = row().gap(4.0).padding(4.0).radius(10.0).fill(t.field);
     for mode in ThemeMode::ALL {
-        let selected = app.board.theme == mode;
+        let selected = app.settings.theme == mode;
         let mut b = el()
             .key(format!("theme-{}", mode.label().to_lowercase()))
             .role("radio")
@@ -1247,6 +1473,70 @@ fn settings_dialog(app: &App, t: &Theme, kit: &Kit, layer: &mut Vec<El>) {
         theme_row = theme_row.child(b);
     }
 
+    let root_input = text_input(&app.root_input, font(14.0, 400.0))
+        .key("settings-root")
+        .label("Workspace root")
+        .single_line()
+        .color(t.text)
+        .caret(t.accent, t.accent.alpha(0.25))
+        .align_y(Align::Center)
+        .no_focus_ring()
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .on_edit(|s: &mut App| &mut s.root_input)
+        .on_submit(|s: &mut App, tx: &mut Tx| s.apply_workspace_root(tx));
+
+    let root_box = row()
+        .w_full()
+        .h(44.0)
+        .grow(1.0)
+        .min_w(0.0)
+        .px(12.0)
+        .items_center()
+        .radius(10.0)
+        .fill(t.field)
+        .child(root_input);
+
+    let browse_btn = button(t, "settings-browse", "Browse")
+        .h(44.0)
+        .px(14.0)
+        .gap(7.0)
+        .child(icon(&icons::FOLDER, 16.0).color(t.muted))
+        .child(text("Browse").font(font(13.0, 500.0)).color(t.text))
+        .on_press(|s: &mut App, tx: &mut Tx| s.browse_workspace_root(tx));
+
+    let apply_root = primary_button(t, "settings-apply-root", "Apply", None)
+        .h(44.0)
+        .on_press(|s: &mut App, tx: &mut Tx| s.apply_workspace_root(tx));
+
+    let mut workspace = col()
+        .gap(10.0)
+        .child(label(t, "Workspace"))
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .items_center()
+                .child(root_box)
+                .child(browse_btn)
+                .child(apply_root),
+        )
+        .child(hint(
+            t,
+            "Projects are non-hidden folders in this workspace. Changes apply when you press Apply.",
+        ));
+    if let Some(error) = &app.settings_error {
+        workspace = workspace.child(
+            text(error.clone())
+                .key("settings-error")
+                .font(font(13.0, 500.0))
+                .color(t.danger)
+                .wrap_anywhere(),
+        );
+    }
+
+    let has_active = app.store.is_some();
     let delay_input = text_input(&app.delay_input, font(14.0, 400.0))
         .key("settings-delay")
         .label("Archive check delay in seconds")
@@ -1278,6 +1568,102 @@ fn settings_dialog(app: &App, t: &Theme, kit: &Kit, layer: &mut Vec<El>) {
     let draft = app.days_draft();
     let can_apply = draft.is_some() && draft != Some(app.board.archive_days);
 
+    let archive_section = if has_active {
+        col()
+            .gap(12.0)
+            .child(label(t, "Archive"))
+            .child(
+                row()
+                    .w_full()
+                    .gap(12.0)
+                    .items_center()
+                    .child(
+                        text("Move checked-off cards to archive after")
+                            .font(font(13.0, 400.0))
+                            .color(t.muted)
+                            .grow(1.0)
+                            .wrap(),
+                    )
+                    .child(
+                        row()
+                            .w(110.0)
+                            .h(42.0)
+                            .px(12.0)
+                            .gap(6.0)
+                            .items_center()
+                            .radius(10.0)
+                            .fill(t.field)
+                            .child(delay_input)
+                            .child(text("s").font(font(13.0, 400.0)).color(t.muted)),
+                    ),
+            )
+            .child(
+                row()
+                    .w_full()
+                    .gap(12.0)
+                    .items_center()
+                    .child(
+                        text("Keep archived cards for")
+                            .font(font(13.0, 400.0))
+                            .color(t.muted)
+                            .grow(1.0),
+                    )
+                    .child(
+                        row()
+                            .w(110.0)
+                            .h(42.0)
+                            .px(12.0)
+                            .gap(6.0)
+                            .items_center()
+                            .radius(10.0)
+                            .fill(t.field)
+                            .child(days_input)
+                            .child(text("days").font(font(13.0, 400.0)).color(t.muted)),
+                    )
+                    .child(
+                        button(t, "settings-apply-days", "Apply")
+                            .h(42.0)
+                            .px(14.0)
+                            .opacity(if can_apply { 1.0 } else { 0.45 })
+                            .child(text("Apply").font(font(13.0, 600.0)).color(t.text))
+                            .on_press(|s: &mut App, tx: &mut Tx| s.apply_days(tx)),
+                    ),
+            )
+            .child(hint(t, "0 days = keep forever"))
+    } else {
+        col()
+            .gap(8.0)
+            .child(label(t, "Archive"))
+            .child(hint(t, "No active project."))
+    };
+
+    let data_section = if let Some(path) = app.active_board_path() {
+        col().gap(10.0).child(label(t, "Data file")).child(
+            row()
+                .w_full()
+                .gap(10.0)
+                .items_center()
+                .child(
+                    text(path.display().to_string())
+                        .key("data-file-path")
+                        .font(font(12.5, 400.0))
+                        .color(t.muted)
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .wrap_anywhere(),
+                )
+                .child(
+                    icon_button(t, "copy-path", "Copy data file path", &icons::COPY)
+                        .on_press(|s: &mut App, tx: &mut Tx| s.copy_data_path(tx)),
+                ),
+        )
+    } else {
+        col()
+            .gap(8.0)
+            .child(label(t, "Data file"))
+            .child(hint(t, "No active project."))
+    };
+
     let body = col()
         .w_full()
         .padding(24.0)
@@ -1289,90 +1675,11 @@ fn settings_dialog(app: &App, t: &Theme, kit: &Kit, layer: &mut Vec<El>) {
                 .child(theme_row),
         )
         .child(divider(t, 1.0))
-        .child(
-            col()
-                .gap(12.0)
-                .child(label(t, "Archive"))
-                .child(
-                    row()
-                        .w_full()
-                        .gap(12.0)
-                        .items_center()
-                        .child(
-                            text("Move checked-off cards to archive after")
-                                .font(font(13.0, 400.0))
-                                .color(t.muted)
-                                .grow(1.0)
-                                .wrap(),
-                        )
-                        .child(
-                            row()
-                                .w(110.0)
-                                .h(42.0)
-                                .px(12.0)
-                                .gap(6.0)
-                                .items_center()
-                                .radius(10.0)
-                                .fill(t.field)
-                                .child(delay_input)
-                                .child(text("s").font(font(13.0, 400.0)).color(t.muted)),
-                        ),
-                )
-                .child(
-                    row()
-                        .w_full()
-                        .gap(12.0)
-                        .items_center()
-                        .child(
-                            text("Keep archived cards for")
-                                .font(font(13.0, 400.0))
-                                .color(t.muted)
-                                .grow(1.0),
-                        )
-                        .child(
-                            row()
-                                .w(110.0)
-                                .h(42.0)
-                                .px(12.0)
-                                .gap(6.0)
-                                .items_center()
-                                .radius(10.0)
-                                .fill(t.field)
-                                .child(days_input)
-                                .child(text("days").font(font(13.0, 400.0)).color(t.muted)),
-                        )
-                        .child(
-                            button(t, "settings-apply-days", "Apply")
-                                .h(42.0)
-                                .px(14.0)
-                                .opacity(if can_apply { 1.0 } else { 0.45 })
-                                .child(text("Apply").font(font(13.0, 600.0)).color(t.text))
-                                .on_press(|s: &mut App, tx: &mut Tx| s.apply_days(tx)),
-                        ),
-                )
-                .child(hint(t, "0 days = keep forever")),
-        )
+        .child(workspace)
         .child(divider(t, 1.0))
-        .child(
-            col().gap(10.0).child(label(t, "Data file")).child(
-                row()
-                    .w_full()
-                    .gap(10.0)
-                    .items_center()
-                    .child(
-                        text(app.store.path().display().to_string())
-                            .font(font(12.5, 400.0))
-                            .color(t.muted)
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .wrap_anywhere(),
-                    )
-                    .child(
-                        icon_button(t, "copy-path", "Copy data file path", &icons::COPY)
-                            .on_press(|s: &mut App, tx: &mut Tx| s.copy_data_path(tx)),
-                    ),
-            ),
-        )
+        .child(archive_section)
+        .child(divider(t, 1.0))
+        .child(data_section)
         .child(divider(t, 1.0))
         .child(
             col().gap(6.0).child(label(t, "About")).child(
@@ -1390,10 +1697,69 @@ fn settings_dialog(app: &App, t: &Theme, kit: &Kit, layer: &mut Vec<El>) {
 
     Dialog::new("settings", "Settings")
         .open(true)
-        .width(540.0)
+        .width(580.0)
         .fit()
         .body_padded(false)
         .on_close_tx(|s: &mut App, tx: &mut Tx| s.close_settings(tx))
+        .child(body)
+        .build(kit, layer);
+}
+
+fn close_confirm_dialog(app: &App, t: &Theme, kit: &Kit, layer: &mut Vec<El>) {
+    if !app.close_prompt {
+        return;
+    }
+    let detail = app
+        .save_error
+        .clone()
+        .unwrap_or_else(|| "The last board change could not be saved.".into());
+    let body = col()
+        .w_full()
+        .padding(24.0)
+        .gap(12.0)
+        .child(
+            text("Your last board change could not be saved. Closing now will lose it.")
+                .font(font(14.0, 400.0))
+                .color(t.muted)
+                .wrap(),
+        )
+        .child(
+            text(detail)
+                .key("close-save-error")
+                .font(font(13.0, 500.0))
+                .color(t.danger)
+                .wrap_anywhere(),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(10.0)
+                .justify_end()
+                .pt(8.0)
+                .child(
+                    button(t, "close-cancel", "Cancel")
+                        .h(38.0)
+                        .child(text("Cancel").font(font(13.0, 500.0)).color(t.text))
+                        .on_press(|s: &mut App, tx: &mut Tx| s.cancel_close_prompt(tx)),
+                )
+                .child(
+                    button(t, "close-discard", "Discard")
+                        .h(38.0)
+                        .child(text("Discard").font(font(13.0, 500.0)).color(t.danger))
+                        .on_press(|s: &mut App, tx: &mut Tx| s.discard_and_close(tx)),
+                )
+                .child(
+                    primary_button(t, "close-retry", "Retry", None)
+                        .on_press(|s: &mut App, tx: &mut Tx| s.retry_save_and_close(tx)),
+                ),
+        );
+
+    Dialog::alert("close-confirm", "Unsaved changes?")
+        .open(true)
+        .width(500.0)
+        .fit()
+        .body_padded(false)
+        .on_close_tx(|s: &mut App, tx: &mut Tx| s.cancel_close_prompt(tx))
         .child(body)
         .build(kit, layer);
 }

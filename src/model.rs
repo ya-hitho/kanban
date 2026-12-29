@@ -1,6 +1,5 @@
 use jiff::{Timestamp, civil::Date};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
 
 #[derive(Debug)]
 pub enum Error {
@@ -43,8 +42,7 @@ impl From<serde_json::Error> for Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// The window colour theme. The JSON names match the old egui setting, so
-/// existing board files keep working.
+/// The window colour theme. Stored in app-wide settings, not in board files.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub enum ThemeMode {
     #[default]
@@ -153,10 +151,18 @@ pub struct Archived {
     pub archived_at: Timestamp,
 }
 
-#[derive(Serialize, Deserialize, Debug)]
+pub const SCHEMA_VERSION: u32 = 1;
+
+fn default_schema_version() -> u32 {
+    SCHEMA_VERSION
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(default)]
 pub struct Board {
-    pub theme: ThemeMode,
+    /// Format version. Old files without the field load as version 1.
+    #[serde(default = "default_schema_version")]
+    pub schema_version: u32,
     pub next_id: u64,
     pub columns: Vec<Column>,
     pub archive: Vec<Archived>,
@@ -169,7 +175,7 @@ pub struct Board {
 impl Default for Board {
     fn default() -> Self {
         let mut b = Board {
-            theme: ThemeMode::System,
+            schema_version: SCHEMA_VERSION,
             next_id: 1,
             columns: vec![],
             archive: vec![],
@@ -473,13 +479,6 @@ impl Board {
         let n = self.archive.len();
         self.archive.clear();
         n
-    }
-
-    pub fn path() -> PathBuf {
-        dirs::data_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("kanban")
-            .join("board.json")
     }
 }
 

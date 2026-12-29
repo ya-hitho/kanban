@@ -10,7 +10,7 @@ build:
 
 install: build
 	install -Dm755 $(TARGET_DIR)/release/kanban $(DESTDIR)$(PREFIX)/bin/kanban
-	install -Dm755 $(TARGET_DIR)/release/kanban-mcp $(DESTDIR)$(PREFIX)/bin/kanban-mcp
+	rm -f $(DESTDIR)$(PREFIX)/bin/kanban-mcp
 	install -Dm644 assets/io.github.reedgraf.kanban.desktop $(DESTDIR)$(PREFIX)/share/applications/io.github.reedgraf.kanban.desktop
 	install -Dm644 assets/io.github.reedgraf.kanban.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/io.github.reedgraf.kanban.svg
 
