@@ -1375,14 +1375,11 @@ fn settings_dialog(app: &App, t: &Theme, kit: &Kit, layer: &mut Vec<El>) {
         )
         .child(divider(t, 1.0))
         .child(
-            col()
-                .gap(6.0)
-                .child(label(t, "About"))
-                .child(
-                    text(format!("Kanban v{}", env!("CARGO_PKG_VERSION")))
-                        .font(font(13.0, 500.0))
-                        .color(t.text),
-                ),
+            col().gap(6.0).child(label(t, "About")).child(
+                text(format!("Kanban v{}", env!("CARGO_PKG_VERSION")))
+                    .font(font(13.0, 500.0))
+                    .color(t.text),
+            ),
         )
         .child(
             row().w_full().justify_end().child(
