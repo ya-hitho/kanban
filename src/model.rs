@@ -1,4 +1,3 @@
-use egui::ThemePreference;
 use jiff::{Timestamp, civil::Date};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -43,6 +42,37 @@ impl From<serde_json::Error> for Error {
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+/// The window colour theme. The JSON names match the old egui setting, so
+/// existing board files keep working.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub enum ThemeMode {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemeMode {
+    pub const ALL: [ThemeMode; 3] = [ThemeMode::System, ThemeMode::Light, ThemeMode::Dark];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ThemeMode::System => "System",
+            ThemeMode::Light => "Light",
+            ThemeMode::Dark => "Dark",
+        }
+    }
+
+    /// Whether the window uses the dark palette.
+    pub fn is_dark(self, system_dark: bool) -> bool {
+        match self {
+            ThemeMode::System => system_dark,
+            ThemeMode::Light => false,
+            ThemeMode::Dark => true,
+        }
+    }
+}
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub enum SortMode {
@@ -124,7 +154,7 @@ pub struct Archived {
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(default)]
 pub struct Board {
-    pub theme: ThemePreference,
+    pub theme: ThemeMode,
     pub next_id: u64,
     pub columns: Vec<Column>,
     pub archive: Vec<Archived>,
@@ -137,7 +167,7 @@ pub struct Board {
 impl Default for Board {
     fn default() -> Self {
         let mut b = Board {
-            theme: ThemePreference::Dark,
+            theme: ThemeMode::System,
             next_id: 1,
             columns: vec![],
             archive: vec![],
