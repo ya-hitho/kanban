@@ -182,7 +182,10 @@ impl App {
                 self.stamp = Some(stamp);
                 self.dirty = false;
             }
-            Err(e) => eprintln!("kanban: failed to save {}: {e}", self.store.path().display()),
+            Err(e) => eprintln!(
+                "kanban: failed to save {}: {e}",
+                self.store.path().display()
+            ),
         }
     }
 
@@ -248,7 +251,9 @@ impl App {
     }
 
     pub fn start_rename(&mut self, ci: usize, tx: &mut Tx) {
-        let Some(col) = self.board.columns.get(ci) else { return };
+        let Some(col) = self.board.columns.get(ci) else {
+            return;
+        };
         self.column_menu = None;
         self.renaming = Some(col.id);
         self.rename_input = TextEdit::new(col.title.clone());
@@ -257,7 +262,9 @@ impl App {
     }
 
     pub fn commit_rename(&mut self, tx: &mut Tx) {
-        let Some(id) = self.renaming.take() else { return };
+        let Some(id) = self.renaming.take() else {
+            return;
+        };
         let title = self.rename_input.text.trim();
         if !title.is_empty()
             && let Some(col) = self.board.columns.iter_mut().find(|c| c.id == id)
@@ -332,13 +339,11 @@ impl App {
 
     pub fn column_menu_for(&self, ci: usize) -> PopupMenu {
         let current = self.board.columns.get(ci).and_then(|c| c.color);
-        let mut colors = PopupMenu::new().item(
-            PopupItem::new("color:none", "None").checked(current.is_none()),
-        );
+        let mut colors =
+            PopupMenu::new().item(PopupItem::new("color:none", "None").checked(current.is_none()));
         for (i, (name, c)) in crate::ui::PALETTE.iter().enumerate() {
-            colors = colors.item(
-                PopupItem::new(format!("color:{i}"), *name).checked(current == Some(*c)),
-            );
+            colors = colors
+                .item(PopupItem::new(format!("color:{i}"), *name).checked(current == Some(*c)));
         }
         PopupMenu::new()
             .item(PopupItem::new("rename", "Rename"))
@@ -388,7 +393,10 @@ impl App {
         if ci >= self.board.columns.len() {
             return;
         }
-        let card = Card { id: self.board.new_id(), ..Default::default() };
+        let card = Card {
+            id: self.board.new_id(),
+            ..Default::default()
+        };
         let due = today();
         self.editor = Some(Editor {
             title: TextEdit::new(""),
@@ -404,7 +412,9 @@ impl App {
     }
 
     pub fn open_edit_card(&mut self, id: u64, tx: &mut Tx) {
-        let Some((ci, i)) = self.board.find(id) else { return };
+        let Some((ci, i)) = self.board.find(id) else {
+            return;
+        };
         let card = self.board.columns[ci].cards[i].clone();
         let due = card.due.unwrap_or_else(today);
         self.editor = Some(Editor {
@@ -426,7 +436,9 @@ impl App {
     }
 
     pub fn save_editor(&mut self, tx: &mut Tx) {
-        let Some(mut ed) = self.editor.take() else { return };
+        let Some(mut ed) = self.editor.take() else {
+            return;
+        };
         let title = ed.title.text.trim().to_string();
         if title.is_empty() {
             self.editor = Some(ed);
@@ -487,7 +499,9 @@ impl App {
         if before == Some(card) {
             return;
         }
-        let Some((_, c)) = self.board.take(card) else { return };
+        let Some((_, c)) = self.board.take(card) else {
+            return;
+        };
         let col = &mut self.board.columns[to_col];
         let at = before
             .and_then(|t| col.cards.iter().position(|k| k.id == t))
@@ -502,7 +516,10 @@ impl App {
         let checked = self.pending.contains_key(&id);
         PopupMenu::new()
             .item(PopupItem::new("edit", "Edit"))
-            .item(PopupItem::new("toggle", if checked { "Undo check" } else { "Mark done" }))
+            .item(PopupItem::new(
+                "toggle",
+                if checked { "Undo check" } else { "Mark done" },
+            ))
             .separator()
             .item(PopupItem::new("delete", "Delete").destructive(true))
     }
@@ -588,7 +605,9 @@ impl App {
     }
 
     pub fn apply_days(&mut self, tx: &mut Tx) {
-        let Some(days) = self.days_draft() else { return };
+        let Some(days) = self.days_draft() else {
+            return;
+        };
         let current = self.board.archive_days;
         if days == current {
             return;

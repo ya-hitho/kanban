@@ -40,16 +40,27 @@ impl Window {
     }
 
     fn default_with_cards() -> Self {
-        let mut b = Board::default();
-        b.theme = ThemeMode::Dark;
+        let mut b = Board {
+            theme: ThemeMode::Dark,
+            ..Default::default()
+        };
         let first = b.columns[0].id;
         let second = b.columns[1].id;
         b.next_id = 11;
-        b.add_card(first, "Card A", "Some description", None, Some([229, 72, 77]), vec!["planning".into()])
+        b.add_card(
+            first,
+            "Card A",
+            "Some description",
+            None,
+            Some([229, 72, 77]),
+            vec!["planning".into()],
+        )
+        .unwrap();
+        b.add_card(first, "Card B", "", None, None, vec!["research".into()])
             .unwrap();
-        b.add_card(first, "Card B", "", None, None, vec!["research".into()]).unwrap();
         b.next_id = 21;
-        b.add_card(second, "Second Card", "", None, None, vec![]).unwrap();
+        b.add_card(second, "Second Card", "", None, None, vec![])
+            .unwrap();
         Self::with_board(b)
     }
 
@@ -86,7 +97,8 @@ impl Window {
         self.frames(1);
         for i in 1..=8 {
             let t = i as f32 / 8.0;
-            self.rt.pointer_move(from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+            self.rt
+                .pointer_move(from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
             self.frames(1);
         }
         self.rt.pointer_up(to.0, to.1);
@@ -94,7 +106,9 @@ impl Window {
     }
 
     fn center(&self, key: &str) -> (f32, f32) {
-        self.rt.find(key).unwrap_or_else(|| panic!("missing element {key}"))
+        self.rt
+            .find(key)
+            .unwrap_or_else(|| panic!("missing element {key}"))
     }
 }
 
@@ -143,7 +157,13 @@ fn new_card_saves_from_editor() {
     w.click("add-card-1");
     w.frames(2);
     assert!(w.rt.state.editor.is_some());
-    assert_eq!(w.rt.state.editor.as_ref().unwrap().is_new(&w.rt.state.board), true);
+    assert!(
+        w.rt.state
+            .editor
+            .as_ref()
+            .unwrap()
+            .is_new(&w.rt.state.board)
+    );
     w.keys("Buy milk");
     w.click("editor-save");
     w.frames(2);
@@ -162,7 +182,12 @@ fn new_card_saves_with_ctrl_enter() {
     w.press(Key::Enter, Mods::CTRL);
     w.frames(2);
     assert!(w.rt.state.editor.is_none());
-    assert!(w.rt.state.board.columns[0].cards.iter().any(|c| c.title == "Ctrl card"));
+    assert!(
+        w.rt.state.board.columns[0]
+            .cards
+            .iter()
+            .any(|c| c.title == "Ctrl card")
+    );
 }
 
 #[test]
@@ -189,16 +214,24 @@ fn edit_button_opens_editor_and_saves_changes() {
     w.frames(1);
     w.click("editor-save");
     w.frames(2);
-    assert_eq!(w.rt.state.board.columns[0].cards[0].color, Some([62, 99, 221]));
+    assert_eq!(
+        w.rt.state.board.columns[0].cards[0].color,
+        Some([62, 99, 221])
+    );
 }
 
 #[test]
 fn check_off_archives_after_delay_and_untick_cancels() {
-    let mut b = Board::default();
-    b.theme = ThemeMode::Dark;
-    b.check_delay = 0.25;
+    let mut b = Board {
+        theme: ThemeMode::Dark,
+        check_delay: 0.25,
+        ..Default::default()
+    };
     let first = b.columns[0].id;
-    let id = b.add_card(first, "Task", "", None, None, vec![]).unwrap().id;
+    let id = b
+        .add_card(first, "Task", "", None, None, vec![])
+        .unwrap()
+        .id;
     let mut w = Window::with_board(b);
     w.click(&format!("card-check-{id}"));
     w.frames(1);
@@ -235,8 +268,16 @@ fn edit_button_does_not_drag_card() {
     let from = w.center("edit-card-12");
     let to = w.center("card-wrap-11");
     w.drag(from, to);
-    let ids: Vec<u64> = w.rt.state.board.columns[0].cards.iter().map(|c| c.id).collect();
-    assert_eq!(ids, vec![11, 12], "dragging the edit button must not move the card");
+    let ids: Vec<u64> = w.rt.state.board.columns[0]
+        .cards
+        .iter()
+        .map(|c| c.id)
+        .collect();
+    assert_eq!(
+        ids,
+        vec![11, 12],
+        "dragging the edit button must not move the card"
+    );
 }
 
 #[test]
@@ -247,8 +288,16 @@ fn card_body_drags_to_another_column() {
     let col = w.center("column-2");
     let to = (col.0, col.1 + 200.0);
     w.drag(from, to);
-    let first: Vec<u64> = w.rt.state.board.columns[0].cards.iter().map(|c| c.id).collect();
-    let second: Vec<u64> = w.rt.state.board.columns[1].cards.iter().map(|c| c.id).collect();
+    let first: Vec<u64> = w.rt.state.board.columns[0]
+        .cards
+        .iter()
+        .map(|c| c.id)
+        .collect();
+    let second: Vec<u64> = w.rt.state.board.columns[1]
+        .cards
+        .iter()
+        .map(|c| c.id)
+        .collect();
     assert_eq!(first, vec![12]);
     assert_eq!(second, vec![21, 11]);
 }
@@ -259,18 +308,28 @@ fn drag_card_onto_another_inserts_before_it() {
     let from = w.center("card-12");
     let to = w.center("card-wrap-11");
     w.drag(from, to);
-    let ids: Vec<u64> = w.rt.state.board.columns[0].cards.iter().map(|c| c.id).collect();
+    let ids: Vec<u64> = w.rt.state.board.columns[0]
+        .cards
+        .iter()
+        .map(|c| c.id)
+        .collect();
     assert_eq!(ids, vec![12, 11]);
 }
 
 #[test]
 fn archive_restore_and_delete() {
-    let mut b = Board::default();
-    b.theme = ThemeMode::Dark;
+    let mut b = Board {
+        theme: ThemeMode::Dark,
+        ..Default::default()
+    };
     let first = b.columns[0].id;
-    let card = b.add_card(first, "Archived one", "", None, None, vec![]).unwrap();
+    let card = b
+        .add_card(first, "Archived one", "", None, None, vec![])
+        .unwrap();
     b.push_archive(card.clone(), "To do".into());
-    let second = b.add_card(first, "Archived two", "", None, None, vec![]).unwrap();
+    let second = b
+        .add_card(first, "Archived two", "", None, None, vec![])
+        .unwrap();
     b.push_archive(second.clone(), "To do".into());
     let mut w = Window::with_board(b);
     w.click("archive-toggle");
@@ -279,7 +338,12 @@ fn archive_restore_and_delete() {
     w.click(&format!("restore-archive-{}", second.id));
     w.frames(2);
     assert_eq!(w.rt.state.board.archive.len(), 1);
-    assert!(w.rt.state.board.columns[0].cards.iter().any(|c| c.id == second.id));
+    assert!(
+        w.rt.state.board.columns[0]
+            .cards
+            .iter()
+            .any(|c| c.id == second.id)
+    );
     w.click(&format!("delete-archive-{}", card.id));
     w.frames(2);
     assert!(w.rt.state.board.archive.is_empty());
@@ -287,11 +351,17 @@ fn archive_restore_and_delete() {
 
 #[test]
 fn settings_changes_theme_and_confirms_archive_retention() {
-    let mut b = Board::default();
-    b.theme = ThemeMode::Dark;
-    b.archive_days = 30;
+    let mut b = Board {
+        theme: ThemeMode::Dark,
+        archive_days: 30,
+        ..Default::default()
+    };
     b.archive.push(Archived {
-        card: Card { id: 99, title: "Old".into(), ..Default::default() },
+        card: Card {
+            id: 99,
+            title: "Old".into(),
+            ..Default::default()
+        },
         column: "Done".into(),
         archived_at: jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 10),
     });
@@ -312,7 +382,10 @@ fn settings_changes_theme_and_confirms_archive_retention() {
     w.click("confirm-delete");
     w.frames(2);
     assert_eq!(w.rt.state.board.archive_days, 5);
-    assert!(w.rt.state.board.archive.is_empty(), "old archived card pruned");
+    assert!(
+        w.rt.state.board.archive.is_empty(),
+        "old archived card pruned"
+    );
 }
 
 #[test]
@@ -328,8 +401,10 @@ fn column_color_menu_applies_palette() {
 
 #[test]
 fn external_change_reloads_board() {
-    let mut b = Board::default();
-    b.theme = ThemeMode::Dark;
+    let b = Board {
+        theme: ThemeMode::Dark,
+        ..Default::default()
+    };
     let mut w = Window::with_board(b);
     let store = w.rt.state.store.clone();
     let card = store
@@ -341,10 +416,21 @@ fn external_change_reloads_board() {
     w.rt.update(|app, _tx| {
         app.sync_from_disk();
     });
-    assert!(w.rt.state.board.columns[0].cards.iter().any(|c| c.title == "From MCP"));
+    assert!(
+        w.rt.state.board.columns[0]
+            .cards
+            .iter()
+            .any(|c| c.title == "From MCP")
+    );
     assert!(!w.rt.state.dirty, "disk is now the source of truth");
-    assert!(w.rt.state.pending.contains_key(&card.id), "existing card keeps its timer");
-    assert!(!w.rt.state.pending.contains_key(&9999), "stale timer for a missing card is dropped");
+    assert!(
+        w.rt.state.pending.contains_key(&card.id),
+        "existing card keeps its timer"
+    );
+    assert!(
+        !w.rt.state.pending.contains_key(&9999),
+        "stale timer for a missing card is dropped"
+    );
 }
 
 #[test]

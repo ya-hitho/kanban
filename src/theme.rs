@@ -2,7 +2,6 @@
 
 use rune::{Color, TextStyle};
 
-
 /// How many times faster than Rune's defaults everything in the window moves and fades.
 pub const PACE: f32 = 2.5;
 
@@ -103,7 +102,10 @@ pub fn tint_on(c: [u8; 3], background: Color, amount: f32) -> Color {
 
 /// Stable pastel ink for a tag, derived from its bytes.
 pub fn tag_colors(tag: &str, t: &Theme) -> (Color, Color, Color) {
-    let hue = tag.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) % 360;
+    let hue = tag
+        .bytes()
+        .fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)))
+        % 360;
     let (r, g, b) = hsv_to_rgb(hue as f32 / 360.0, 0.55, 0.78);
     let base = Color::srgb_u8(r, g, b);
     let fill = base.alpha(if t.dark { 0.20 } else { 0.14 });
@@ -126,7 +128,11 @@ fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (u8, u8, u8) {
         4 => (u, p, v),
         _ => (v, p, q),
     };
-    ((r * 255.0).round() as u8, (g * 255.0).round() as u8, (b * 255.0).round() as u8)
+    (
+        (r * 255.0).round() as u8,
+        (g * 255.0).round() as u8,
+        (b * 255.0).round() as u8,
+    )
 }
 
 macro_rules! icons {

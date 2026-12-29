@@ -38,7 +38,11 @@ impl Store {
 
     pub fn stamp(&self) -> Option<Stamp> {
         let meta = fs::metadata(&self.path).ok()?;
-        Some(Stamp { modified: meta.modified().ok(), len: meta.len(), ino: meta.ino() })
+        Some(Stamp {
+            modified: meta.modified().ok(),
+            len: meta.len(),
+            ino: meta.ino(),
+        })
     }
 
     fn lock_file(&self) -> Result<File> {
@@ -49,7 +53,12 @@ impl Store {
         }
         let mut lock_name = self.path.as_os_str().to_os_string();
         lock_name.push(".lock");
-        let file = OpenOptions::new().create(true).read(true).write(true).open(PathBuf::from(lock_name))?;
+        let file = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(PathBuf::from(lock_name))?;
         file.lock()?;
         Ok(file)
     }
@@ -103,7 +112,8 @@ impl Store {
         let tmp = PathBuf::from(tmp_name);
         fs::write(&tmp, serde_json::to_string_pretty(board)?)?;
         fs::rename(&tmp, &self.path)?;
-        self.stamp().ok_or_else(|| Error::Io(io::Error::other("board file missing after save")))
+        self.stamp()
+            .ok_or_else(|| Error::Io(io::Error::other("board file missing after save")))
     }
 
     /// Lock, reload the latest file, apply `f`, and save. Nothing is written if `f`
@@ -146,14 +156,29 @@ mod tests {
         let initial = store.stamp();
         assert!(initial.is_none());
 
-        let card = store.update(|b| b.add_card(1, "Persisted", "", None, None, vec![])).unwrap();
+        let card = store
+            .update(|b| b.add_card(1, "Persisted", "", None, None, vec![]))
+            .unwrap();
         let first = store.stamp().unwrap();
         assert_ne!(Some(first), initial);
         assert_eq!(store.load_strict().unwrap().columns[0].cards[0].id, card.id);
 
-        store.update(|b| b.update_card(card.id, crate::model::CardPatch { title: Some("Changed".into()), ..Default::default() })).unwrap();
+        store
+            .update(|b| {
+                b.update_card(
+                    card.id,
+                    crate::model::CardPatch {
+                        title: Some("Changed".into()),
+                        ..Default::default()
+                    },
+                )
+            })
+            .unwrap();
         assert_ne!(store.stamp().unwrap(), first);
-        assert_eq!(store.load_strict().unwrap().columns[0].cards[0].title, "Changed");
+        assert_eq!(
+            store.load_strict().unwrap().columns[0].cards[0].title,
+            "Changed"
+        );
         let _ = fs::remove_dir_all(dir);
     }
 

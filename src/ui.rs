@@ -62,10 +62,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     confirm_dialog(app, &t, &kit, &mut layer);
     if let Some(req) = &app.menu {
         let mut menu_layer = Vec::new();
-        Menu::from_popup_menu("menu", req, |s: &mut App, picked: Option<&str>, tx: &mut Tx| {
-            s.menu = None;
-            tx.resolve_popup_menu(picked);
-        })
+        Menu::from_popup_menu(
+            "menu",
+            req,
+            |s: &mut App, picked: Option<&str>, tx: &mut Tx| {
+                s.menu = None;
+                tx.resolve_popup_menu(picked);
+            },
+        )
         .build(&kit, &mut menu_layer);
         layer.extend(menu_layer);
     }
@@ -76,8 +80,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 // ---------- Shared controls ----------
 
 fn button(t: &Theme, key: &str, label: &str) -> El {
-    el()
-        .key(key.to_string())
+    el().key(key.to_string())
         .role("button")
         .label(label.to_string())
         .help(label.to_string())
@@ -117,7 +120,11 @@ fn primary_button(t: &Theme, key: &str, label: &str, glyph: Option<&'static Icon
     if let Some(g) = glyph {
         b = b.child(icon(g, 17.0).color(t.on_accent));
     }
-    b.child(text(label.to_string()).font(font(13.0, 600.0)).color(t.on_accent))
+    b.child(
+        text(label.to_string())
+            .font(font(13.0, 600.0))
+            .color(t.on_accent),
+    )
 }
 
 fn label(t: &Theme, s: impl Into<String>) -> El {
@@ -132,12 +139,22 @@ fn divider(t: &Theme, hair: f32) -> El {
     el().w_full().h(hair).fill(t.edge)
 }
 
-fn icon_text_button(t: &Theme, key: &str, label_text: &str, glyph: &'static Icon, ink: Color) -> El {
+fn icon_text_button(
+    t: &Theme,
+    key: &str,
+    label_text: &str,
+    glyph: &'static Icon,
+    ink: Color,
+) -> El {
     button(t, key, label_text)
         .px(12.0)
         .gap(7.0)
         .child(icon(glyph, 16.0).color(ink))
-        .child(text(label_text.to_string()).font(font(13.0, 500.0)).color(ink))
+        .child(
+            text(label_text.to_string())
+                .font(font(13.0, 500.0))
+                .color(ink),
+        )
 }
 
 // ---------- Top bar ----------
@@ -169,8 +186,7 @@ fn top_bar(app: &App, t: &Theme, hair: f32) -> El {
         );
     if !app.filter.text.is_empty() {
         search = search.child(
-            el()
-                .key("clear-filter")
+            el().key("clear-filter")
                 .role("button")
                 .label("Clear filter")
                 .help("Clear filter")
@@ -212,8 +228,7 @@ fn top_bar(app: &App, t: &Theme, hair: f32) -> El {
                 .color(if app.show_archive { t.text } else { t.muted }),
         )
         .child(
-            el()
-                .h(22.0)
+            el().h(22.0)
                 .min_w(22.0)
                 .px(6.0)
                 .center()
@@ -297,11 +312,7 @@ fn board(app: &App, t: &Theme, kit: &Kit) -> El {
             .h_full()
             .center()
             .gap(12.0)
-            .child(
-                text("No columns yet")
-                    .font(font(17.0, 600.0))
-                    .color(t.text),
-            )
+            .child(text("No columns yet").font(font(17.0, 600.0)).color(t.text))
             .child(
                 text("Use + Column in the top bar to add one.")
                     .font(font(14.0, 400.0))
@@ -320,9 +331,7 @@ fn board(app: &App, t: &Theme, kit: &Kit) -> El {
                 .gap(COLUMN_GAP)
                 .children(columns)
                 .scroll_x()
-                .scroll_bar_styled(
-                    rune_kit::ScrollBarStyle::from_kit(kit).horizontal(),
-                )
+                .scroll_bar_styled(rune_kit::ScrollBarStyle::from_kit(kit).horizontal())
                 .grow(1.0)
                 .min_h(0.0),
         )
@@ -384,8 +393,7 @@ fn column(app: &App, ci: usize, t: &Theme, kit: &Kit) -> El {
                     .help("Double-click to rename"),
             )
             .child(
-                el()
-                    .h(24.0)
+                el().h(24.0)
                     .min_w(26.0)
                     .px(8.0)
                     .center()
@@ -421,11 +429,7 @@ fn column(app: &App, ci: usize, t: &Theme, kit: &Kit) -> El {
         .h(34.0)
         .px(10.0)
         .gap(6.0)
-        .child(
-            text("Sort:")
-                .font(font(12.0, 500.0))
-                .color(t.muted),
-        )
+        .child(text("Sort:").font(font(12.0, 500.0)).color(t.muted))
         .child(
             text(sort_label.to_string())
                 .font(font(13.0, 500.0))
@@ -433,15 +437,19 @@ fn column(app: &App, ci: usize, t: &Theme, kit: &Kit) -> El {
         )
         .child(icon(&icons::CHEVRON, 14.0).color(t.muted))
         .on_press(move |_s: &mut App, tx: &mut Tx| {
-            tx.popup_menu(sort_menu(), sort_anchor.clone(), move |s: &mut App, picked, _tx| {
-                let mode = match picked {
-                    Some("Title") => SortMode::Title,
-                    Some("Due date") => SortMode::DueDate,
-                    Some("Manual") => SortMode::Manual,
-                    _ => return,
-                };
-                s.set_column_sort(sort_ci, mode);
-            });
+            tx.popup_menu(
+                sort_menu(),
+                sort_anchor.clone(),
+                move |s: &mut App, picked, _tx| {
+                    let mode = match picked {
+                        Some("Title") => SortMode::Title,
+                        Some("Due date") => SortMode::DueDate,
+                        Some("Manual") => SortMode::Manual,
+                        _ => return,
+                    };
+                    s.set_column_sort(sort_ci, mode);
+                },
+            );
         });
 
     // Cards.
@@ -460,7 +468,9 @@ fn column(app: &App, ci: usize, t: &Theme, kit: &Kit) -> El {
         .grow(1.0)
         .min_h(0.0)
         .gap(12.0)
-        .scroll(ScrollSpec { stick_bottom: false });
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
     if card_els.is_empty() {
         let message = if app.filter.text.trim().is_empty() {
             "No cards yet"
@@ -497,11 +507,7 @@ fn column(app: &App, ci: usize, t: &Theme, kit: &Kit) -> El {
         .hover(t.hover)
         .press(t.press)
         .child(icon(&icons::PLUS, 16.0).color(t.muted))
-        .child(
-            text("Add card")
-                .font(font(13.0, 500.0))
-                .color(t.muted),
-        )
+        .child(text("Add card").font(font(13.0, 500.0)).color(t.muted))
         .on_press(move |s: &mut App, tx: &mut Tx| s.open_new_card(add_ci, tx));
 
     let border_color = if over_column {
@@ -517,7 +523,7 @@ fn column(app: &App, ci: usize, t: &Theme, kit: &Kit) -> El {
         t.column()
     };
 
-    let col_el = col()
+    col()
         .key(format!("column-{col_id}"))
         .role("group")
         .label(format!("{title} column"))
@@ -526,7 +532,14 @@ fn column(app: &App, ci: usize, t: &Theme, kit: &Kit) -> El {
         .h_full()
         .fill(fill)
         .radius(14.0)
-        .border(if col_data.color.is_some() || over_column { 2.0 } else { 1.0 }, border_color)
+        .border(
+            if col_data.color.is_some() || over_column {
+                2.0
+            } else {
+                1.0
+            },
+            border_color,
+        )
         .padding(16.0)
         .gap(12.0)
         .child(header)
@@ -544,19 +557,22 @@ fn column(app: &App, ci: usize, t: &Theme, kit: &Kit) -> El {
             }
             tx.instant();
         })
-        .on_payload_drop_as(move |s: &mut App, d: &CardDrag, _p: PointerEvent, tx: &mut Tx| {
-            s.drag_over_card = None;
-            s.drag_over_column = None;
-            let Some(ci) = s.board.columns.iter().position(|c| c.id == col_id) else { return };
-            let same_col = s.board.find(d.0).map(|(c, _)| c) == Some(ci);
-            let col = &s.board.columns[ci];
-            let blocked = same_col && !col.cards.is_empty() && col.sort != SortMode::Manual;
-            if !blocked {
-                s.move_card_action(d.0, ci, None);
-            }
-            tx.instant();
-        });
-    col_el
+        .on_payload_drop_as(
+            move |s: &mut App, d: &CardDrag, _p: PointerEvent, tx: &mut Tx| {
+                s.drag_over_card = None;
+                s.drag_over_column = None;
+                let Some(ci) = s.board.columns.iter().position(|c| c.id == col_id) else {
+                    return;
+                };
+                let same_col = s.board.find(d.0).map(|(c, _)| c) == Some(ci);
+                let col = &s.board.columns[ci];
+                let blocked = same_col && !col.cards.is_empty() && col.sort != SortMode::Manual;
+                if !blocked {
+                    s.move_card_action(d.0, ci, None);
+                }
+                tx.instant();
+            },
+        )
 }
 
 fn sort_menu() -> PopupMenu {
@@ -574,8 +590,7 @@ fn card_outer(app: &App, ci: usize, col_id: u64, card: &Card, t: &Theme) -> El {
     let mut wrap = col().key(format!("card-wrap-{card_id}")).w_full().gap(4.0);
     if over_card && manual {
         wrap = wrap.child(
-            el()
-                .w_full()
+            el().w_full()
                 .h(3.0)
                 .radius(2.0)
                 .fill(t.accent)
@@ -600,14 +615,16 @@ fn card_outer(app: &App, ci: usize, col_id: u64, card: &Card, t: &Theme) -> El {
             }
             tx.instant();
         })
-        .on_payload_drop_as(move |s: &mut App, d: &CardDrag, _p: PointerEvent, tx: &mut Tx| {
-            if d.0 != card_id {
-                s.move_card_action(d.0, ci, Some(card_id));
-            }
-            s.drag_over_card = None;
-            s.drag_over_column = None;
-            tx.instant();
-        })
+        .on_payload_drop_as(
+            move |s: &mut App, d: &CardDrag, _p: PointerEvent, tx: &mut Tx| {
+                if d.0 != card_id {
+                    s.move_card_action(d.0, ci, Some(card_id));
+                }
+                s.drag_over_card = None;
+                s.drag_over_column = None;
+                tx.instant();
+            },
+        )
 }
 
 fn card_view(app: &App, card: &Card, t: &Theme) -> El {
@@ -640,7 +657,12 @@ fn card_view(app: &App, card: &Card, t: &Theme) -> El {
     let edit_btn = edit_btn.child(icon(&icons::EDIT, 16.0).color(t.muted));
     top = top.child(edit_btn);
 
-    let mut body = col().grow(1.0).min_w(0.0).gap(10.0).padding(16.0).child(top);
+    let mut body = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(10.0)
+        .padding(16.0)
+        .child(top);
 
     if !card.description.trim().is_empty() {
         body = body.child(
@@ -666,8 +688,7 @@ fn card_view(app: &App, card: &Card, t: &Theme) -> El {
     let mut inner = row().w_full().min_w(0.0);
     if let Some(c) = card.color {
         inner = inner.child(
-            el()
-                .w(5.0)
+            el().w(5.0)
                 .h_full()
                 .fill(rgb(c))
                 .shrink_by(0.0)
@@ -683,16 +704,29 @@ fn card_view(app: &App, card: &Card, t: &Theme) -> El {
         .w_full()
         .fill(t.card())
         .radius(12.0)
-        .border(1.0, if app.drag_over_card == Some(id) { t.line.mix(t.accent, 0.4) } else { t.line })
+        .border(
+            1.0,
+            if app.drag_over_card == Some(id) {
+                t.line.mix(t.accent, 0.4)
+            } else {
+                t.line
+            },
+        )
         .shadow(
             5.0,
             14.0,
-            if t.dark { Color::srgba(0x0000_0026) } else { Color::srgba(0x0000_0014) },
+            if t.dark {
+                Color::srgba(0x0000_0026)
+            } else {
+                Color::srgba(0x0000_0014)
+            },
         )
         .clip_soft(12.0)
         .opacity(fade)
         .on_double_press(move |s: &mut App, tx: &mut Tx| s.open_edit_card(id, tx))
-        .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| s.show_card_menu(id, at, tx))
+        .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| {
+            s.show_card_menu(id, at, tx)
+        })
         .drag_payload(CardDrag(id))
         .drag_threshold(6.0)
         .drag_preview_opacity(0.85)
@@ -716,8 +750,7 @@ fn card_checkbox(t: &Theme, id: u64, checked: bool) -> El {
     } else {
         (Color::TRANSPARENT, t.faint, t.on_accent)
     };
-    el()
-        .key(format!("card-check-{id}"))
+    el().key(format!("card-check-{id}"))
         .role("checkbox")
         .label("Mark done")
         .help("Mark done (moves to archive)")
@@ -730,17 +763,16 @@ fn card_checkbox(t: &Theme, id: u64, checked: bool) -> El {
         .press(t.press)
         .on_press(move |s: &mut App, tx: &mut Tx| s.toggle_card(id, tx))
         .child(
-            el()
-                .size(22.0, 22.0)
+            el().size(22.0, 22.0)
                 .center()
                 .radius(6.0)
                 .fill(fill)
                 .border(1.5, border)
-                .child(
-                    icon(&icons::CHECK, 14.0)
-                        .color(mark)
-                        .opacity(if checked { 1.0 } else { 0.0 }),
-                ),
+                .child(icon(&icons::CHECK, 14.0).color(mark).opacity(if checked {
+                    1.0
+                } else {
+                    0.0
+                })),
         )
 }
 
@@ -771,8 +803,7 @@ fn due_badge(t: &Theme, due: jiff::civil::Date) -> El {
 
 fn tag_chip(t: &Theme, tag: &str) -> El {
     let (fill, border, ink) = tag_colors(tag, t);
-    el()
-        .h(26.0)
+    el().h(26.0)
         .px(10.0)
         .center()
         .radius(13.0)
@@ -785,8 +816,7 @@ fn tag_chip(t: &Theme, tag: &str) -> El {
 
 fn archive_splitter(app: &App, t: &Theme) -> El {
     let _ = app;
-    el()
-        .key("archive-splitter")
+    el().key("archive-splitter")
         .role("separator")
         .label("Resize archive")
         .w(6.0)
@@ -811,12 +841,18 @@ fn archive_splitter(app: &App, t: &Theme) -> El {
 
 fn archive_panel(app: &App, t: &Theme, kit: &Kit) -> El {
     let width = app.archive_width.max(ARCHIVE_MIN);
-    let mut header = row().w_full().h(48.0).px(20.0).items_center().gap(8.0).child(
-        text("Archive")
-            .font(font(16.0, 600.0))
-            .color(t.text)
-            .grow(1.0),
-    );
+    let mut header = row()
+        .w_full()
+        .h(48.0)
+        .px(20.0)
+        .items_center()
+        .gap(8.0)
+        .child(
+            text("Archive")
+                .font(font(16.0, 600.0))
+                .color(t.text)
+                .grow(1.0),
+        );
     if !app.board.archive.is_empty() {
         header = header.child(
             icon_text_button(t, "clear-archive", "Clear all", &icons::TRASH, t.danger)
@@ -833,7 +869,9 @@ fn archive_panel(app: &App, t: &Theme, kit: &Kit) -> El {
         .min_h(0.0)
         .padding(16.0)
         .gap(12.0)
-        .scroll(ScrollSpec { stick_bottom: false });
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
     if app.board.archive.is_empty() {
         list = list.child(
             text("Checked-off cards end up here.")
@@ -871,7 +909,12 @@ fn archive_panel(app: &App, t: &Theme, kit: &Kit) -> El {
         )
 }
 
-fn archive_entry(t: &Theme, index: usize, a: &crate::model::Archived, tz: &jiff::tz::TimeZone) -> El {
+fn archive_entry(
+    t: &Theme,
+    index: usize,
+    a: &crate::model::Archived,
+    tz: &jiff::tz::TimeZone,
+) -> El {
     let when = a
         .archived_at
         .to_zoned(tz.clone())
@@ -904,16 +947,28 @@ fn archive_entry(t: &Theme, index: usize, a: &crate::model::Archived, tz: &jiff:
                 .gap(8.0)
                 .items_center()
                 .child(
-                    icon_text_button(t, &format!("restore-archive-{}", a.card.id), "Restore", &icons::RESTORE, t.text)
-                        .h(34.0)
-                        .px(10.0)
-                        .on_press(move |s: &mut App| s.restore_archived(index)),
+                    icon_text_button(
+                        t,
+                        &format!("restore-archive-{}", a.card.id),
+                        "Restore",
+                        &icons::RESTORE,
+                        t.text,
+                    )
+                    .h(34.0)
+                    .px(10.0)
+                    .on_press(move |s: &mut App| s.restore_archived(index)),
                 )
                 .child(
-                    icon_text_button(t, &format!("delete-archive-{}", a.card.id), "Delete", &icons::TRASH, t.danger)
-                        .h(34.0)
-                        .px(10.0)
-                        .on_press(move |s: &mut App| s.delete_archived(index)),
+                    icon_text_button(
+                        t,
+                        &format!("delete-archive-{}", a.card.id),
+                        "Delete",
+                        &icons::TRASH,
+                        t.danger,
+                    )
+                    .h(34.0)
+                    .px(10.0)
+                    .on_press(move |s: &mut App| s.delete_archived(index)),
                 ),
         )
 }
@@ -981,13 +1036,17 @@ fn editor_dialog(app: &App, t: &Theme, kit: &Kit, layer: &mut Vec<El>) {
         .build(kit, &mut ed_layer);
 
     let mut due_row = row().w_full().gap(12.0).items_center();
-    due_row = due_row.child(
-        switch(t, "editor-due-toggle", "Has due date", ed.has_due, |s: &mut App| {
+    due_row = due_row.child(switch(
+        t,
+        "editor-due-toggle",
+        "Has due date",
+        ed.has_due,
+        |s: &mut App| {
             if let Some(e) = &mut s.editor {
                 e.has_due = !e.has_due;
             }
-        }),
-    );
+        },
+    ));
     due_row = due_row.child(
         text("Include due date")
             .font(font(13.0, 400.0))
@@ -1028,28 +1087,30 @@ fn editor_dialog(app: &App, t: &Theme, kit: &Kit, layer: &mut Vec<El>) {
         .w_full()
         .padding(24.0)
         .gap(16.0)
-        .child(col().gap(8.0).child(label(t, "Title")).child(text_field_box(t, title_input)))
         .child(
             col()
                 .gap(8.0)
-                .child(label(t, "Description"))
-                .child(
-                    row()
-                        .w_full()
-                        .h(138.0)
-                        .px(12.0)
-                        .py(10.0)
-                        .items_start()
-                        .radius(10.0)
-                        .fill(t.field)
-                        .child(
-                            description_input
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .h_full()
-                                .no_focus_ring(),
-                        ),
-                ),
+                .child(label(t, "Title"))
+                .child(text_field_box(t, title_input)),
+        )
+        .child(
+            col().gap(8.0).child(label(t, "Description")).child(
+                row()
+                    .w_full()
+                    .h(138.0)
+                    .px(12.0)
+                    .py(10.0)
+                    .items_start()
+                    .radius(10.0)
+                    .fill(t.field)
+                    .child(
+                        description_input
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .h_full()
+                            .no_focus_ring(),
+                    ),
+            ),
         )
         .child(col().gap(8.0).child(label(t, "Due date")).child(due_row))
         .child(col().gap(8.0).child(label(t, "Color")).child(color_row))
@@ -1084,7 +1145,10 @@ fn color_none_chip(t: &Theme, selected: bool) -> El {
         .px(14.0)
         .center()
         .radius(9.0)
-        .border(if selected { 1.5 } else { 1.0 }, if selected { t.accent } else { t.line })
+        .border(
+            if selected { 1.5 } else { 1.0 },
+            if selected { t.accent } else { t.line },
+        )
         .hover(t.hover)
         .child(
             text("None")
@@ -1113,7 +1177,10 @@ fn color_swatch(t: &Theme, name: &str, color: [u8; 3], selected: bool) -> El {
         .size(36.0, 36.0)
         .center()
         .radius(18.0)
-        .border(if selected { 2.0 } else { 1.0 }, if selected { t.accent } else { t.line })
+        .border(
+            if selected { 2.0 } else { 1.0 },
+            if selected { t.accent } else { t.line },
+        )
         .hover(t.hover)
         .press_scale(0.92)
         .child(el().size(24.0, 24.0).radius(12.0).fill(rgb(color)))
@@ -1215,7 +1282,12 @@ fn settings_dialog(app: &App, t: &Theme, kit: &Kit, layer: &mut Vec<El>) {
         .w_full()
         .padding(24.0)
         .gap(18.0)
-        .child(col().gap(10.0).child(label(t, "Appearance")).child(theme_row))
+        .child(
+            col()
+                .gap(10.0)
+                .child(label(t, "Appearance"))
+                .child(theme_row),
+        )
         .child(divider(t, 1.0))
         .child(
             col()
@@ -1274,11 +1346,7 @@ fn settings_dialog(app: &App, t: &Theme, kit: &Kit, layer: &mut Vec<El>) {
                                 .h(42.0)
                                 .px(14.0)
                                 .opacity(if can_apply { 1.0 } else { 0.45 })
-                                .child(
-                                    text("Apply")
-                                        .font(font(13.0, 600.0))
-                                        .color(t.text),
-                                )
+                                .child(text("Apply").font(font(13.0, 600.0)).color(t.text))
                                 .on_press(|s: &mut App, tx: &mut Tx| s.apply_days(tx)),
                         ),
                 )
@@ -1286,27 +1354,24 @@ fn settings_dialog(app: &App, t: &Theme, kit: &Kit, layer: &mut Vec<El>) {
         )
         .child(divider(t, 1.0))
         .child(
-            col()
-                .gap(10.0)
-                .child(label(t, "Data file"))
-                .child(
-                    row()
-                        .w_full()
-                        .gap(10.0)
-                        .items_center()
-                        .child(
-                            text(app.store.path().display().to_string())
-                                .font(font(12.5, 400.0))
-                                .color(t.muted)
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .wrap_anywhere(),
-                        )
-                        .child(
-                            icon_button(t, "copy-path", "Copy data file path", &icons::COPY)
-                                .on_press(|s: &mut App, tx: &mut Tx| s.copy_data_path(tx)),
-                        ),
-                ),
+            col().gap(10.0).child(label(t, "Data file")).child(
+                row()
+                    .w_full()
+                    .gap(10.0)
+                    .items_center()
+                    .child(
+                        text(app.store.path().display().to_string())
+                            .font(font(12.5, 400.0))
+                            .color(t.muted)
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .wrap_anywhere(),
+                    )
+                    .child(
+                        icon_button(t, "copy-path", "Copy data file path", &icons::COPY)
+                            .on_press(|s: &mut App, tx: &mut Tx| s.copy_data_path(tx)),
+                    ),
+            ),
         )
         .child(divider(t, 1.0))
         .child(
@@ -1325,13 +1390,10 @@ fn settings_dialog(app: &App, t: &Theme, kit: &Kit, layer: &mut Vec<El>) {
                 ),
         )
         .child(
-            row()
-                .w_full()
-                .justify_end()
-                .child(
-                    primary_button(t, "settings-done", "Done", None)
-                        .on_press(|s: &mut App, tx: &mut Tx| s.close_settings(tx)),
-                ),
+            row().w_full().justify_end().child(
+                primary_button(t, "settings-done", "Done", None)
+                    .on_press(|s: &mut App, tx: &mut Tx| s.close_settings(tx)),
+            ),
         );
 
     Dialog::new("settings", "Settings")

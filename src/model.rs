@@ -138,7 +138,9 @@ impl Column {
             SortMode::Manual => {}
             SortMode::Title => idx.sort_by_key(|&i| self.cards[i].title.to_lowercase()),
             // Cards without a due date go last.
-            SortMode::DueDate => idx.sort_by_key(|&i| (self.cards[i].due.is_none(), self.cards[i].due)),
+            SortMode::DueDate => {
+                idx.sort_by_key(|&i| (self.cards[i].due.is_none(), self.cards[i].due))
+            }
         }
         idx
     }
@@ -201,7 +203,11 @@ fn clean_title(title: &str, what: &str) -> Result<String> {
 }
 
 pub fn normalize_tags<I: IntoIterator<Item = String>>(tags: I) -> Vec<String> {
-    let mut tags: Vec<String> = tags.into_iter().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
+    let mut tags: Vec<String> = tags
+        .into_iter()
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty())
+        .collect();
     tags.dedup();
     tags
 }
@@ -214,7 +220,13 @@ impl Board {
 
     pub fn add_column(&mut self, title: &str) {
         let id = self.new_id();
-        self.columns.push(Column { id, title: title.into(), sort: SortMode::Manual, color: None, cards: vec![] });
+        self.columns.push(Column {
+            id,
+            title: title.into(),
+            sort: SortMode::Manual,
+            color: None,
+            cards: vec![],
+        });
     }
 
     fn column_index(&self, column_id: u64) -> Result<usize> {
@@ -227,7 +239,10 @@ impl Board {
     /// Returns (column index, card index) of a card.
     pub fn find(&self, card_id: u64) -> Option<(usize, usize)> {
         self.columns.iter().enumerate().find_map(|(ci, c)| {
-            c.cards.iter().position(|k| k.id == card_id).map(|i| (ci, i))
+            c.cards
+                .iter()
+                .position(|k| k.id == card_id)
+                .map(|i| (ci, i))
         })
     }
 
@@ -248,7 +263,14 @@ impl Board {
     }
 
     pub fn push_archive(&mut self, card: Card, column: String) {
-        self.archive.insert(0, Archived { card, column, archived_at: Timestamp::now() });
+        self.archive.insert(
+            0,
+            Archived {
+                card,
+                column,
+                archived_at: Timestamp::now(),
+            },
+        );
         self.prune_archive();
     }
 
@@ -268,14 +290,24 @@ impl Board {
             self.add_column("To do");
         }
         let a = self.archive.remove(archive_idx);
-        let ci = self.columns.iter().position(|c| c.title == a.column).unwrap_or(0);
+        let ci = self
+            .columns
+            .iter()
+            .position(|c| c.title == a.column)
+            .unwrap_or(0);
         self.columns[ci].cards.push(a.card);
     }
 
     pub fn create_column(&mut self, title: &str) -> Result<u64> {
         let title = clean_title(title, "column")?;
         let id = self.new_id();
-        self.columns.push(Column { id, title, sort: SortMode::Manual, color: None, cards: vec![] });
+        self.columns.push(Column {
+            id,
+            title,
+            sort: SortMode::Manual,
+            color: None,
+            cards: vec![],
+        });
         Ok(id)
     }
 
@@ -334,7 +366,9 @@ impl Board {
     }
 
     pub fn update_card(&mut self, card_id: u64, patch: CardPatch) -> Result<Card> {
-        let (ci, i) = self.find(card_id).ok_or_else(|| Error::Invalid(format!("card {card_id} not found")))?;
+        let (ci, i) = self
+            .find(card_id)
+            .ok_or_else(|| Error::Invalid(format!("card {card_id} not found")))?;
         let title = match patch.title {
             Some(title) => Some(clean_title(&title, "card")?),
             None => None,
@@ -358,20 +392,31 @@ impl Board {
         Ok(card.clone())
     }
 
-    pub fn move_card(&mut self, card_id: u64, to_column_id: u64, before_card_id: Option<u64>) -> Result<Card> {
+    pub fn move_card(
+        &mut self,
+        card_id: u64,
+        to_column_id: u64,
+        before_card_id: Option<u64>,
+    ) -> Result<Card> {
         let to_ci = self.column_index(to_column_id)?;
         if self.find(card_id).is_none() {
             return Err(Error::Invalid(format!("card {card_id} not found")));
         }
         if let Some(before) = before_card_id {
             if before == card_id {
-                return Err(Error::Invalid("before_card_id must not be the moved card".into()));
+                return Err(Error::Invalid(
+                    "before_card_id must not be the moved card".into(),
+                ));
             }
             if !self.columns[to_ci].cards.iter().any(|c| c.id == before) {
-                return Err(Error::Invalid(format!("card {before} not found in column {to_column_id}")));
+                return Err(Error::Invalid(format!(
+                    "card {before} not found in column {to_column_id}"
+                )));
             }
         }
-        let (_, card) = self.take(card_id).ok_or_else(|| Error::Invalid(format!("card {card_id} not found")))?;
+        let (_, card) = self
+            .take(card_id)
+            .ok_or_else(|| Error::Invalid(format!("card {card_id} not found")))?;
         let target = &mut self.columns[to_ci];
         let at = before_card_id
             .and_then(|id| target.cards.iter().position(|c| c.id == id))
@@ -387,7 +432,11 @@ impl Board {
     }
 
     /// Restore an archived card by id. Returns the card and its target column id.
-    pub fn restore_archived(&mut self, card_id: u64, column_id: Option<u64>) -> Result<(Card, u64)> {
+    pub fn restore_archived(
+        &mut self,
+        card_id: u64,
+        column_id: Option<u64>,
+    ) -> Result<(Card, u64)> {
         let ai = self
             .archive
             .iter()
@@ -400,7 +449,10 @@ impl Board {
                     self.add_column("To do");
                 }
                 let column = self.archive[ai].column.clone();
-                self.columns.iter().position(|c| c.title == column).unwrap_or(0)
+                self.columns
+                    .iter()
+                    .position(|c| c.title == column)
+                    .unwrap_or(0)
             }
         };
         let card = self.archive.remove(ai).card;
@@ -424,7 +476,10 @@ impl Board {
     }
 
     pub fn path() -> PathBuf {
-        dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("kanban").join("board.json")
+        dirs::data_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("kanban")
+            .join("board.json")
     }
 }
 
@@ -442,7 +497,16 @@ mod tests {
         let todo = b.columns[0].id;
         let doing = b.columns[1].id;
 
-        let card = b.add_card(todo, "  Write docs ", "desc", Some("2026-12-31".parse().unwrap()), Some([1, 2, 3]), vec![" a ".into(), "".into(), "a".into(), "b".into()]).unwrap();
+        let card = b
+            .add_card(
+                todo,
+                "  Write docs ",
+                "desc",
+                Some("2026-12-31".parse().unwrap()),
+                Some([1, 2, 3]),
+                vec![" a ".into(), "".into(), "a".into(), "b".into()],
+            )
+            .unwrap();
         assert_eq!(card.title, "Write docs");
         assert_eq!(card.tags, ["a", "b"]);
 
@@ -466,7 +530,10 @@ mod tests {
         let first = b.add_card(doing, "First", "", None, None, vec![]).unwrap();
         b.move_card(card.id, doing, Some(second.id)).unwrap();
         let doing_col = b.columns.iter().find(|c| c.id == doing).unwrap();
-        assert_eq!(doing_col.cards.iter().map(|c| c.id).collect::<Vec<_>>(), [card.id, second.id, first.id]);
+        assert_eq!(
+            doing_col.cards.iter().map(|c| c.id).collect::<Vec<_>>(),
+            [card.id, second.id, first.id]
+        );
 
         // Moving before itself or to a missing column fails without changing the board.
         assert!(b.move_card(card.id, doing, Some(card.id)).is_err());
@@ -507,7 +574,12 @@ mod tests {
 
     #[test]
     fn search_matches_text() {
-        let card = Card { title: "Fix Login".into(), description: "reset password".into(), tags: vec!["Urgent".into()], ..Default::default() };
+        let card = Card {
+            title: "Fix Login".into(),
+            description: "reset password".into(),
+            tags: vec!["Urgent".into()],
+            ..Default::default()
+        };
         assert!(card.matches_text("login"));
         assert!(card.matches_text("PASSWORD"));
         assert!(card.matches_text("urg"));

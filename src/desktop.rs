@@ -10,7 +10,9 @@ const GENERATED_MARK: &str = "X-Kanban-Generated=true";
 /// file named after the window's app id and uses its icon. When the binary is run without being
 /// installed, write a per-user launcher and icon to ~/.local/share so the icon shows up.
 pub fn ensure_desktop_entry() {
-    let Some(data_home) = dirs::data_dir() else { return };
+    let Some(data_home) = dirs::data_dir() else {
+        return;
+    };
     let rel = format!("applications/{APP_ID}.desktop");
     let system_dirs =
         std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
@@ -48,7 +50,10 @@ pub fn ensure_desktop_entry() {
     // taskbar) cache the icon theme at startup and won't see an icon folder created after that.
     let entry = DESKTOP_ENTRY
         .replace("Exec=kanban", &format!("Exec={exec}"))
-        .replace(&format!("Icon={APP_ID}"), &format!("Icon={}", icon_path.display()))
+        .replace(
+            &format!("Icon={APP_ID}"),
+            &format!("Icon={}", icon_path.display()),
+        )
         + GENERATED_MARK
         + "\n";
     let write = |path: &std::path::Path, contents: &str| -> std::io::Result<()> {

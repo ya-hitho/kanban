@@ -56,9 +56,14 @@ impl McpServer {
         }
         let message: Value = match serde_json::from_str(line) {
             Ok(message) => message,
-            Err(e) => return Some(rpc_error(Value::Null, -32700, format!("Parse error: {e}")).to_string()),
+            Err(e) => {
+                return Some(
+                    rpc_error(Value::Null, -32700, format!("Parse error: {e}")).to_string(),
+                );
+            }
         };
-        self.handle_message(message).map(|response| response.to_string())
+        self.handle_message(message)
+            .map(|response| response.to_string())
     }
 
     pub fn handle_message(&self, message: Value) -> Option<Value> {
@@ -67,14 +72,18 @@ impl McpServer {
         };
         let id = object.get("id").cloned();
         let Some(method) = object.get("method").and_then(Value::as_str) else {
-            return Some(rpc_error(id.unwrap_or(Value::Null), -32600, "Invalid Request: missing method"));
+            return Some(rpc_error(
+                id.unwrap_or(Value::Null),
+                -32600,
+                "Invalid Request: missing method",
+            ));
         };
         if object.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
             return id.map(|id| rpc_error(id, -32600, "Invalid Request: jsonrpc must be \"2.0\""));
         }
         // Notifications (no id) never get a response. We only need initialize/list/call,
         // so ignoring notifications such as notifications/initialized is enough.
-        let Some(id) = id else { return None };
+        let id = id?;
         let params = object.get("params").cloned().unwrap_or(Value::Null);
         let outcome = match method {
             "initialize" => Ok(self.initialize_result(&params)),
@@ -119,14 +128,22 @@ impl McpServer {
         let args = match params.get("arguments") {
             None | Some(Value::Null) => Map::new(),
             Some(Value::Object(map)) => map.clone(),
-            Some(_) => return Err((-32602, "tools/call 'arguments' must be an object".to_string())),
+            Some(_) => {
+                return Err((
+                    -32602,
+                    "tools/call 'arguments' must be an object".to_string(),
+                ));
+            }
         };
         Ok(match self.run_tool(name, &args) {
             Ok(value) => {
-                let text = serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string());
+                let text =
+                    serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string());
                 json!({"content": [{"type": "text", "text": text}], "isError": false})
             }
-            Err(e) => json!({"content": [{"type": "text", "text": e.to_string()}], "isError": true}),
+            Err(e) => {
+                json!({"content": [{"type": "text", "text": e.to_string()}], "isError": true})
+            }
         })
     }
 
@@ -250,7 +267,11 @@ impl McpServer {
             patch.due = Some(parse_due(v)?);
         }
         if let Some(v) = args.get("color") {
-            patch.color = Some(if v.is_null() { None } else { Some(parse_color(v)?) });
+            patch.color = Some(if v.is_null() {
+                None
+            } else {
+                Some(parse_color(v)?)
+            });
         }
         if let Some(v) = args.get("tags") {
             patch.tags = Some(parse_string_array(v, "tags")?);
@@ -294,7 +315,9 @@ impl McpServer {
     fn tool_restore_card(&self, args: &Map<String, Value>) -> Result<Value> {
         let card_id = require_u64(args, "card_id")?;
         let column_id = optional_u64(args, "column_id")?;
-        let (card, column_id) = self.store.update(|board| board.restore_archived(card_id, column_id))?;
+        let (card, column_id) = self
+            .store
+            .update(|board| board.restore_archived(card_id, column_id))?;
         Ok(json!({"card": card_value(&card)?, "column_id": column_id}))
     }
 
@@ -324,7 +347,8 @@ impl McpServer {
     fn tool_rename_column(&self, args: &Map<String, Value>) -> Result<Value> {
         let column_id = require_u64(args, "column_id")?;
         let title = require_str(args, "title")?;
-        self.store.update(|board| board.rename_column(column_id, title))?;
+        self.store
+            .update(|board| board.rename_column(column_id, title))?;
         Ok(json!({"renamed": true, "column_id": column_id, "title": title.trim()}))
     }
 
@@ -365,7 +389,11 @@ fn card_value(card: &Card) -> Result<Value> {
 fn board_value(board: &Board) -> Result<Value> {
     let mut columns = Vec::with_capacity(board.columns.len());
     for column in &board.columns {
-        let cards = column.cards.iter().map(card_value).collect::<Result<Vec<_>>>()?;
+        let cards = column
+            .cards
+            .iter()
+            .map(card_value)
+            .collect::<Result<Vec<_>>>()?;
         columns.push(json!({
             "id": column.id,
             "title": column.title,
@@ -383,21 +411,24 @@ fn board_value(board: &Board) -> Result<Value> {
 fn require_u64(args: &Map<String, Value>, key: &str) -> Result<u64> {
     match args.get(key) {
         None => Err(Error::Invalid(format!("missing required argument '{key}'"))),
-        Some(Value::Number(n)) => n
-            .as_u64()
-            .ok_or_else(|| Error::Invalid(format!("argument '{key}' must be a non-negative integer"))),
-        Some(_) => Err(Error::Invalid(format!("argument '{key}' must be a non-negative integer"))),
+        Some(Value::Number(n)) => n.as_u64().ok_or_else(|| {
+            Error::Invalid(format!("argument '{key}' must be a non-negative integer"))
+        }),
+        Some(_) => Err(Error::Invalid(format!(
+            "argument '{key}' must be a non-negative integer"
+        ))),
     }
 }
 
 fn optional_u64(args: &Map<String, Value>, key: &str) -> Result<Option<u64>> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::Number(n)) => n
-            .as_u64()
-            .map(Some)
-            .ok_or_else(|| Error::Invalid(format!("argument '{key}' must be a non-negative integer"))),
-        Some(_) => Err(Error::Invalid(format!("argument '{key}' must be a non-negative integer"))),
+        Some(Value::Number(n)) => n.as_u64().map(Some).ok_or_else(|| {
+            Error::Invalid(format!("argument '{key}' must be a non-negative integer"))
+        }),
+        Some(_) => Err(Error::Invalid(format!(
+            "argument '{key}' must be a non-negative integer"
+        ))),
     }
 }
 
@@ -421,7 +452,9 @@ fn optional_bool(args: &Map<String, Value>, key: &str) -> Result<Option<bool>> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Bool(b)) => Ok(Some(*b)),
-        Some(_) => Err(Error::Invalid(format!("argument '{key}' must be a boolean"))),
+        Some(_) => Err(Error::Invalid(format!(
+            "argument '{key}' must be a boolean"
+        ))),
     }
 }
 
@@ -429,9 +462,9 @@ fn parse_due(value: &Value) -> Result<Option<Date>> {
     if value.is_null() {
         return Ok(None);
     }
-    let s = value
-        .as_str()
-        .ok_or_else(|| Error::Invalid("argument 'due' must be a YYYY-MM-DD string or null".into()))?;
+    let s = value.as_str().ok_or_else(|| {
+        Error::Invalid("argument 'due' must be a YYYY-MM-DD string or null".into())
+    })?;
     let date = s
         .parse::<Date>()
         .map_err(|e| Error::Invalid(format!("invalid due date {s:?}: {e}")))?;
@@ -447,7 +480,9 @@ fn parse_color(value: &Value) -> Result<[u8; 3]> {
     let mut rgb = [0u8; 3];
     for (i, part) in parts.iter().enumerate() {
         let n = part.as_u64().filter(|n| *n <= 255).ok_or_else(|| {
-            Error::Invalid("argument 'color' must be an array of three integers from 0 to 255".into())
+            Error::Invalid(
+                "argument 'color' must be an array of three integers from 0 to 255".into(),
+            )
         })?;
         rgb[i] = n as u8;
     }
@@ -456,7 +491,9 @@ fn parse_color(value: &Value) -> Result<[u8; 3]> {
 
 fn parse_string_array(value: &Value, key: &str) -> Result<Vec<String>> {
     let Some(items) = value.as_array() else {
-        return Err(Error::Invalid(format!("argument '{key}' must be an array of strings")));
+        return Err(Error::Invalid(format!(
+            "argument '{key}' must be an array of strings"
+        )));
     };
     items
         .iter()
@@ -635,8 +672,15 @@ mod tests {
     }
 
     fn call(server: &McpServer, name: &str, arguments: Value) -> Value {
-        let response = request(server, "tools/call", json!({"name": name, "arguments": arguments}));
-        assert!(response.get("result").is_some(), "protocol error: {response}");
+        let response = request(
+            server,
+            "tools/call",
+            json!({"name": name, "arguments": arguments}),
+        );
+        assert!(
+            response.get("result").is_some(),
+            "protocol error: {response}"
+        );
         response["result"].clone()
     }
 
@@ -657,7 +701,10 @@ mod tests {
             json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}),
         );
         assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
-        assert_eq!(init["result"]["capabilities"]["tools"]["listChanged"], false);
+        assert_eq!(
+            init["result"]["capabilities"]["tools"]["listChanged"],
+            false
+        );
         assert_eq!(init["result"]["serverInfo"]["name"], "kanban");
 
         let list = request(&server, "tools/list", json!({}));
@@ -673,9 +720,11 @@ mod tests {
         }
 
         // Notifications and pings.
-        assert!(server
-            .handle_message(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))
-            .is_none());
+        assert!(
+            server
+                .handle_message(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))
+                .is_none()
+        );
         assert_eq!(request(&server, "ping", json!({}))["result"], json!({}));
 
         let _ = std::fs::remove_dir_all(dir);
@@ -713,12 +762,20 @@ mod tests {
         assert_eq!(found["matches"].as_array().unwrap().len(), 1);
         assert_eq!(found["matches"][0]["column_id"], todo);
 
-        let moved = call_json(&server, "move_card", json!({"card_id": card_id, "to_column_id": doing}));
+        let moved = call_json(
+            &server,
+            "move_card",
+            json!({"card_id": card_id, "to_column_id": doing}),
+        );
         assert_eq!(moved["column_id"], doing);
         assert_eq!(moved["position"], 0);
 
         call_json(&server, "archive_card", json!({"card_id": card_id}));
-        let archived = call_json(&server, "search_cards", json!({"query": "task", "include_archived": true}));
+        let archived = call_json(
+            &server,
+            "search_cards",
+            json!({"query": "task", "include_archived": true}),
+        );
         assert_eq!(archived["matches"].as_array().unwrap().len(), 1);
         assert_eq!(archived["matches"][0]["archived"], true);
 
@@ -726,12 +783,20 @@ mod tests {
         let board_file = store.load_strict().unwrap();
         assert_eq!(board_file.archive[0].card.title, "Task 2");
 
-        let restored = call_json(&server, "restore_card", json!({"card_id": card_id, "column_id": doing}));
+        let restored = call_json(
+            &server,
+            "restore_card",
+            json!({"card_id": card_id, "column_id": doing}),
+        );
         assert_eq!(restored["column_id"], doing);
 
         call_json(&server, "archive_card", json!({"card_id": card_id}));
         call_json(&server, "delete_archived_card", json!({"card_id": card_id}));
-        call_json(&server, "create_card", json!({"column_id": doing, "title": "Keep"}));
+        call_json(
+            &server,
+            "create_card",
+            json!({"column_id": doing, "title": "Keep"}),
+        );
         let missing = call(&server, "archive_card", json!({"card_id": card_id}));
         assert_eq!(missing["isError"], true);
         let cleared = call_json(&server, "clear_archive", json!({}));
@@ -748,31 +813,63 @@ mod tests {
         let created = call_json(&server, "create_column", json!({"title": " Review "}));
         let id = created["id"].as_u64().unwrap();
         assert_eq!(created["title"], "Review");
-        assert_eq!(call_json(&server, "rename_column", json!({"column_id": id, "title": "QA"}))["title"], "QA");
-        let reordered = call_json(&server, "reorder_column", json!({"column_id": id, "new_index": 0}));
+        assert_eq!(
+            call_json(
+                &server,
+                "rename_column",
+                json!({"column_id": id, "title": "QA"})
+            )["title"],
+            "QA"
+        );
+        let reordered = call_json(
+            &server,
+            "reorder_column",
+            json!({"column_id": id, "new_index": 0}),
+        );
         assert_eq!(reordered["order"][0]["id"], id);
 
-        let card = call_json(&server, "create_card", json!({"column_id": id, "title": "Check"}));
+        let card = call_json(
+            &server,
+            "create_card",
+            json!({"column_id": id, "title": "Check"}),
+        );
         let card_id = card["card"]["id"].as_u64().unwrap();
         let deleted = call_json(&server, "delete_column", json!({"column_id": id}));
         assert_eq!(deleted["archived_cards"], 1);
 
         // Tool-level errors are isError results, protocol errors have an error object.
-        let bad_args = call(&server, "create_card", json!({"column_id": 9999, "title": "Nope"}));
+        let bad_args = call(
+            &server,
+            "create_card",
+            json!({"column_id": 9999, "title": "Nope"}),
+        );
         assert_eq!(bad_args["isError"], true);
-        assert!(bad_args["content"][0]["text"].as_str().unwrap().contains("not found"));
+        assert!(
+            bad_args["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("not found")
+        );
         let empty_title = call(&server, "create_column", json!({"title": "  "}));
         assert_eq!(empty_title["isError"], true);
 
-        let unknown = request(&server, "tools/call", json!({"name": "nope", "arguments": {}}));
+        let unknown = request(
+            &server,
+            "tools/call",
+            json!({"name": "nope", "arguments": {}}),
+        );
         assert_eq!(unknown["error"]["code"], -32602);
         let unknown_method = request(&server, "foo/bar", json!({}));
         assert_eq!(unknown_method["error"]["code"], -32601);
-        let parse_error: Value = serde_json::from_str(&server.handle_line("{broken").unwrap()).unwrap();
+        let parse_error: Value =
+            serde_json::from_str(&server.handle_line("{broken").unwrap()).unwrap();
         assert_eq!(parse_error["error"]["code"], -32700);
 
         // Deleting the column archived its card.
-        assert_eq!(server.store.load_strict().unwrap().archive[0].card.id, card_id);
+        assert_eq!(
+            server.store.load_strict().unwrap().archive[0].card.id,
+            card_id
+        );
 
         let _ = std::fs::remove_dir_all(dir);
     }
