@@ -1,0 +1,10 @@
+// Local CI gate for kanban. Checks run first; a green run installs the app for this user.
+{
+  "stages": {
+    "rust:build": { "run": "cargo build --release --locked" }
+  },
+  "deploy": {
+    "target": "command",
+    "command": "make install PREFIX=\"$HOME/.local\""
+  }
+}

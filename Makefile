@@ -1,14 +1,16 @@
 PREFIX ?= /usr/local
 DESTDIR ?=
+CARGO_TARGET_DIR ?= target
+TARGET_DIR := $(CARGO_TARGET_DIR)
 
 .PHONY: build install uninstall deb rpm arch clean
 
 build:
-	cargo build --release
+	cargo build --release --locked
 
 install: build
-	install -Dm755 target/release/kanban $(DESTDIR)$(PREFIX)/bin/kanban
-	install -Dm755 target/release/kanban-mcp $(DESTDIR)$(PREFIX)/bin/kanban-mcp
+	install -Dm755 $(TARGET_DIR)/release/kanban $(DESTDIR)$(PREFIX)/bin/kanban
+	install -Dm755 $(TARGET_DIR)/release/kanban-mcp $(DESTDIR)$(PREFIX)/bin/kanban-mcp
 	install -Dm644 assets/io.github.reedgraf.kanban.desktop $(DESTDIR)$(PREFIX)/share/applications/io.github.reedgraf.kanban.desktop
 	install -Dm644 assets/io.github.reedgraf.kanban.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/io.github.reedgraf.kanban.svg
 

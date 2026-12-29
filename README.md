@@ -67,6 +67,7 @@ Each distro has its own package format, so you build the package on your own mac
 All builds need a Rust toolchain (1.85 or newer, for edition 2024), `clang` and `lld` for the linker configured in `.cargo/config.toml`, and the Rune build dependencies. Cargo fetches Rune from its pinned git revision. Use [rustup](https://rustup.rs) or your distro's `rust`/`cargo` package.
 
 Run the tests with `cargo test`. A debug build can also write a headless screenshot: `cargo run -- --snap kanban.png`.
+`local-ci ship` runs the format, lint, test and release build checks, then installs the app and MCP server to `~/.local` through `make install PREFIX="$HOME/.local"`.
 
 ### Arch Linux, Manjaro, EndeavourOS, CachyOS
 
