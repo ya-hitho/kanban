@@ -1382,11 +1382,6 @@ fn settings_dialog(app: &App, t: &Theme, kit: &Kit, layer: &mut Vec<El>) {
                     text(format!("Kanban v{}", env!("CARGO_PKG_VERSION")))
                         .font(font(13.0, 500.0))
                         .color(t.text),
-                )
-                .child(
-                    text("Made by Reed Graf · GitHub: reedgraf")
-                        .font(font(13.0, 400.0))
-                        .color(t.muted),
                 ),
         )
         .child(
