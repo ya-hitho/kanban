@@ -475,38 +475,55 @@ fn resolve_project_with_settings(directory: &Path, settings_path: &Path) -> Resu
         ))
     })?;
 
-    let (project_dir, worktree) = if let Some(git) = git_project(&session_directory) {
-        let project_dir = git.main_root.clone();
-        check_project_dir(&project_dir, &workspace_root)?;
-        let worktree = worktree_info(&session_directory, &git);
-        (project_dir, worktree)
-    } else {
-        let relative = session_directory
-            .strip_prefix(&workspace_root)
-            .map_err(|_| {
+    let (project_dir, worktree) =
+        if let Ok(relative) = session_directory.strip_prefix(&workspace_root) {
+            let git = git_project(&session_directory);
+            if let Some(git) = git
+                && git.main_root != git.session_root
+                && git.main_root.parent() == Some(workspace_root.as_path())
+            {
+                let project_dir = git.main_root.clone();
+                check_project_dir(&project_dir, &workspace_root)?;
+                let worktree = worktree_info(&session_directory, &git);
+                (project_dir, worktree)
+            } else {
+                let first = relative.components().next().ok_or_else(|| {
+                    Error::Invalid(format!(
+                        "{} is the workspace root, not a project folder",
+                        session_directory.display()
+                    ))
+                })?;
+                let name = first.as_os_str().to_string_lossy().into_owned();
+                if name.starts_with('.') {
+                    return Err(Error::Invalid(format!(
+                        "{} is a hidden folder, not a kanban project",
+                        session_directory.display()
+                    )));
+                }
+                let project_dir = workspace_root.join(&name);
+                check_project_dir(&project_dir, &workspace_root)?;
+                (project_dir, None)
+            }
+        } else {
+            let git = git_project(&session_directory).ok_or_else(|| {
                 Error::Invalid(format!(
                     "{} is outside the kanban workspace {}",
                     session_directory.display(),
                     workspace_root.display()
                 ))
             })?;
-        let first = relative.components().next().ok_or_else(|| {
-            Error::Invalid(format!(
-                "{} is the workspace root, not a project folder",
-                session_directory.display()
-            ))
-        })?;
-        let name = first.as_os_str().to_string_lossy().into_owned();
-        if name.starts_with('.') {
-            return Err(Error::Invalid(format!(
-                "{} is a hidden folder, not a kanban project",
-                session_directory.display()
-            )));
-        }
-        let project_dir = workspace_root.join(&name);
-        check_project_dir(&project_dir, &workspace_root)?;
-        (project_dir, None)
-    };
+            if git.main_root == git.session_root {
+                return Err(Error::Invalid(format!(
+                    "{} is outside the kanban workspace {}",
+                    session_directory.display(),
+                    workspace_root.display()
+                )));
+            }
+            let project_dir = git.main_root.clone();
+            check_project_dir(&project_dir, &workspace_root)?;
+            let worktree = worktree_info(&session_directory, &git);
+            (project_dir, worktree)
+        };
 
     let name = project_dir
         .file_name()
@@ -807,6 +824,7 @@ mod tests {
         fs::create_dir_all(workspace.join("alpha/src")).unwrap();
         fs::create_dir_all(root.join("elsewhere")).unwrap();
         let settings = settings_file(&root, &workspace);
+        git(&workspace.join("alpha/src"), &["init", "-q"]);
 
         let context =
             resolve_project_with_settings(&workspace.join("alpha/src"), &settings).unwrap();
