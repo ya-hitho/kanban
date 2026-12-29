@@ -1,3 +1,3 @@
 fn main() {
-    kanban::start();
+    kanban::run();
 }

@@ -45,6 +45,18 @@ The file is written atomically and is easy to back up, version, or edit by hand.
 If a board file cannot be parsed, the original is preserved as `board.json.bak`, a warning appears above the board, and a fresh default board is shown.
 If a save fails, the app keeps the change in memory, shows the error, and offers Cancel, Discard and Retry if you try to close the window.
 
+## Agent planning
+
+The OpenCode plugin in `~/.config/opencode/plugins/kanban.ts` exposes the board as typed tools (`kanban_read`, `kanban_card_*`, `kanban_column_*`) so plans, workflows, milestones and progress live in the project board instead of Markdown plan files. Its conventions are in the `kanban-planning` skill.
+
+The plugin calls the installed `kanban` binary's headless agent subcommands:
+
+```
+kanban agent <operation> [--path <session-directory>]
+```
+
+Operations read and patch the same `<project>/.kanban/board.json` with the same lock and atomic writes as the app, and print JSON. Reading a missing board does not create a file; the first mutation creates the default board. A session inside a linked git worktree resolves to the main project board, and cards added there get a `worktree:<branch>` tag.
+
 ## App settings
 
 App-wide settings live at:
@@ -134,6 +146,7 @@ src/theme.rs           colours, type, motion pace and SVG icons
 src/ui_tests.rs        Rune headless UI, workspace and migration tests
 src/model.rs           data model and board operations
 src/store.rs           locked, atomic board file storage and change stamps
+src/agent.rs           headless `kanban agent` operations for the OpenCode plugin
 assets/                .desktop launcher and SVG icon
 packaging/arch/        PKGBUILD for Arch-based distros
 Cargo.toml             includes the cargo-deb and cargo-generate-rpm packaging metadata

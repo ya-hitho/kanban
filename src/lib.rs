@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod agent;
 mod app;
 mod desktop;
 pub mod model;
@@ -68,4 +69,13 @@ pub fn start() {
     desktop::ensure_desktop_entry();
     rune::set_app_id(desktop::APP_ID);
     build_with(App::launch).run();
+}
+
+/// Entry point for the binary. Headless agent operations never start the GUI.
+pub fn run() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("agent") {
+        std::process::exit(agent::main(&args[1..]));
+    }
+    start();
 }
